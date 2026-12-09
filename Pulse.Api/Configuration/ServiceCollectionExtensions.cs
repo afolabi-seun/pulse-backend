@@ -65,6 +65,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEngineerRepository, EngineerRepository>();
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IRoleAssignmentSync, RoleAssignmentSync>();
+        services.AddScoped<IRoleAccessResolver, RoleAccessResolver>();
         services.AddScoped<ISlackInstallationRepository, SlackInstallationRepository>();
         services.AddScoped<IGoogleChatLinkCodeRepository, GoogleChatLinkCodeRepository>();
         services.AddScoped<ISlackTokenProvider, SlackTokenProvider>();
@@ -143,7 +145,8 @@ public static class ServiceCollectionExtensions
                 .UseNpgsql(sp.GetRequiredService<IAppSettings>().MigrationConnectionString)
                 .AddInterceptors(new ServiceIdentityConnectionInterceptor())
                 .Options;
-            return new DemoSeeder(new PulseDbContext(options), sp.GetRequiredService<IPasswordHasher>());
+            var seederDb = new PulseDbContext(options);
+            return new DemoSeeder(seederDb, sp.GetRequiredService<IPasswordHasher>(), new RoleAssignmentSync(seederDb));
         });
 
         return services;

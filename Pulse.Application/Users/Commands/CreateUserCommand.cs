@@ -32,6 +32,7 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
     private readonly IEmailQueue _emailQueue;
     private readonly IAuditLogRepository _audit;
     private readonly IAppSettings _settings;
+    private readonly IRoleAssignmentSync _roleAssignments;
 
     public CreateUserHandler(
         IEngineerRepository engineers,
@@ -40,7 +41,8 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
         IJwtService jwt,
         IEmailQueue emailQueue,
         IAuditLogRepository audit,
-        IAppSettings settings)
+        IAppSettings settings,
+        IRoleAssignmentSync roleAssignments)
     {
         _engineers = engineers;
         _teams = teams;
@@ -49,6 +51,7 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
         _emailQueue = emailQueue;
         _audit = audit;
         _settings = settings;
+        _roleAssignments = roleAssignments;
     }
 
     public async Task<ServiceResult<UserDto>> Handle(CreateUserCommand cmd, CancellationToken ct)
@@ -90,6 +93,7 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
             // The check above only sees the caller's own organization; the email belongs to someone in another.
             return ServiceResult<UserDto>.Fail("CONFLICT", $"A user with email '{cmd.Email}' already exists.");
         }
+        await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, cmd.Role, cmd.ActorId, ct);
 
         ActivationInvite.Send(_emailQueue, _settings, cmd.Name, cmd.Email, rawToken);
 

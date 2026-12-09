@@ -30,6 +30,7 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
     private readonly IEmailQueue _emailQueue;
     private readonly IAuditLogRepository _audit;
     private readonly IAppSettings _settings;
+    private readonly IRoleAssignmentSync _roleAssignments;
 
     public ImportUsersHandler(
         IEngineerRepository engineers,
@@ -38,7 +39,8 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
         IJwtService jwt,
         IEmailQueue emailQueue,
         IAuditLogRepository audit,
-        IAppSettings settings)
+        IAppSettings settings,
+        IRoleAssignmentSync roleAssignments)
     {
         _engineers = engineers;
         _teams = teams;
@@ -47,6 +49,7 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
         _emailQueue = emailQueue;
         _audit = audit;
         _settings = settings;
+        _roleAssignments = roleAssignments;
     }
 
     public async Task<ServiceResult<ImportResult>> Handle(ImportUsersCommand cmd, CancellationToken ct)
@@ -176,6 +179,8 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
 
         foreach (var (engineer, rawToken) in toCreate)
         {
+            await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, engineer.Role, cmd.ActorId, ct);
+
             var activationLink = $"{_settings.AppBaseUrl}/reset-password?token={Uri.EscapeDataString(rawToken)}";
             var body = $"""
                 <p>Hi {engineer.Name},</p>

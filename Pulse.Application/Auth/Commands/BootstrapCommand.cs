@@ -22,19 +22,22 @@ public class BootstrapHandler : IRequestHandler<BootstrapCommand, ServiceResult<
     private readonly IPasswordHasher _hasher;
     private readonly IJwtService _jwt;
     private readonly IAuditLogRepository _audit;
+    private readonly IRoleAssignmentSync _roleAssignments;
 
     public BootstrapHandler(
         IEngineerRepository engineers,
         IRefreshTokenRepository refreshTokens,
         IPasswordHasher hasher,
         IJwtService jwt,
-        IAuditLogRepository audit)
+        IAuditLogRepository audit,
+        IRoleAssignmentSync roleAssignments)
     {
         _engineers = engineers;
         _refreshTokens = refreshTokens;
         _hasher = hasher;
         _jwt = jwt;
         _audit = audit;
+        _roleAssignments = roleAssignments;
     }
 
     public async Task<ServiceResult<AuthDto>> Handle(BootstrapCommand cmd, CancellationToken ct)
@@ -54,6 +57,7 @@ public class BootstrapHandler : IRequestHandler<BootstrapCommand, ServiceResult<
 
         await _refreshTokens.AddAsync(refreshToken, ct);
         await _engineers.SaveChangesAsync(ct);
+        await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, Roles.HeadOfRnD, assignedById: null, ct);
         await _audit.LogAsync("BOOTSTRAP", engineer.Id, cmd.IpAddress,
             $"First account created: {engineer.Email}", ct);
 

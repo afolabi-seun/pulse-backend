@@ -12,9 +12,10 @@ public class UpdateUserHandlerTests
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
     private readonly Mock<IRealtimeNotifier> _realtime = new();
+    private readonly Mock<IRoleAssignmentSync> _roleAssignments = new();
 
     private UpdateUserHandler CreateHandler() =>
-        new(_engineers.Object, _teams.Object, _audit.Object, _realtime.Object);
+        new(_engineers.Object, _teams.Object, _audit.Object, _realtime.Object, _roleAssignments.Object);
 
     private Engineer SeedEngineer(string role = Roles.Engineer)
     {

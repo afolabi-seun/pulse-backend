@@ -30,6 +30,7 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
     private readonly IOrganizationRepository _organizations;
     private readonly IEngineerRepository _engineers;
     private readonly IRoleRepository _roles;
+    private readonly IRoleAssignmentSync _roleAssignments;
     private readonly IPasswordHasher _hasher;
     private readonly IJwtService _jwt;
     private readonly IAppSettings _settings;
@@ -37,11 +38,13 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
     private readonly IAuditLogRepository _audit;
 
     public CreateOrganizationHandler(IOrganizationRepository organizations, IEngineerRepository engineers, IRoleRepository roles,
-        IPasswordHasher hasher, IJwtService jwt, IAppSettings settings, IEmailQueue emailQueue, IAuditLogRepository audit)
+        IRoleAssignmentSync roleAssignments, IPasswordHasher hasher, IJwtService jwt, IAppSettings settings,
+        IEmailQueue emailQueue, IAuditLogRepository audit)
     {
         _organizations = organizations;
         _engineers = engineers;
         _roles = roles;
+        _roleAssignments = roleAssignments;
         _hasher = hasher;
         _jwt = jwt;
         _settings = settings;
@@ -95,6 +98,7 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
         {
             return ServiceResult<CreatedOrganizationDto>.Fail("CONFLICT", $"An account with email '{adminEmail}' already exists.");
         }
+        await _roleAssignments.EnsureAssignedAsync(admin.Id, organization.Id, admin.Role, assignedById: null, ct);
 
         ActivationInvite.Send(_emailQueue, _settings, admin.Name, admin.Email, rawToken, organization.Name);
         await _audit.LogAsync("ORGANIZATION_CREATED", admin.Id, cmd.IpAddress,

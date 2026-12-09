@@ -19,7 +19,7 @@ namespace Pulse.Infrastructure.DemoData;
 /// <c>TRUNCATE ... RESTART IDENTITY</c>, which needs ownership of the sequences, so it runs on the owner (migration) connection
 /// — as the service identity, so row-level security does not hide any rows from it. The restricted runtime role that serves requests
 /// can then stay a plain non-owner, which is what makes row-level security apply to it.</summary>
-public sealed class DemoSeeder(PulseDbContext db, IPasswordHasher hasher) : IDemoSeeder, IDisposable
+public sealed class DemoSeeder(PulseDbContext db, IPasswordHasher hasher, IRoleAssignmentSync roleAssignments) : IDemoSeeder, IDisposable
 {
     public void Dispose() => db.Dispose();
 
@@ -29,7 +29,7 @@ public sealed class DemoSeeder(PulseDbContext db, IPasswordHasher hasher) : IDem
         TRUNCATE TABLE
             audit_log, notifications, escalation_events, overwork_overrides,
             vitals_responses, feedback, check_ins, task_history, tasks, epics, sprints,
-            refresh_tokens, engineers, teams, projects, threshold_settings
+            refresh_tokens, role_assignments, engineers, teams, projects, threshold_settings
         RESTART IDENTITY CASCADE";
 
     public async Task ClearAsync(CancellationToken ct = default)
@@ -75,6 +75,8 @@ public sealed class DemoSeeder(PulseDbContext db, IPasswordHasher hasher) : IDem
                                  emma, frank, grace, henry, iris, james, leo, mia };
         db.Engineers.AddRange(engineers);
         await db.SaveChangesAsync(ct);
+        foreach (var e in engineers)
+            await roleAssignments.EnsureAssignedAsync(e.Id, e.OrganizationId, e.Role, assignedById: null, ct);
 
         // ── 3. Teams ─────────────────────────────────────────────────────────────
         var platform = Team.Create("Platform Team", carol.Id);

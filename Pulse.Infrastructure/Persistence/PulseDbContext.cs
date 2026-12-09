@@ -64,6 +64,7 @@ public partial class PulseDbContext : DbContext
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<RolePermissionGrant> RolePermissions => Set<RolePermissionGrant>();
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
     public DbSet<Sprint> Sprints => Set<Sprint>();
     public DbSet<TaskDependency> TaskDependencies => Set<TaskDependency>();
     public DbSet<Subtask> Subtasks => Set<Subtask>();

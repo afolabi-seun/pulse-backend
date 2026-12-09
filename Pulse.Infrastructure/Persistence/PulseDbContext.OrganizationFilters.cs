@@ -135,6 +135,7 @@ public partial class PulseDbContext
         b.Entity<OverworkOverride>().HasQueryFilter(o => CurrentOrganizationId == null || Engineers.Any(e => e.Id == o.EngineerId));
         b.Entity<AlertRule>().HasQueryFilter(r => CurrentOrganizationId == null || Engineers.Any(e => e.Id == r.OwnerEngineerId));
         b.Entity<AutomationRule>().HasQueryFilter(r => CurrentOrganizationId == null || Engineers.Any(e => e.Id == r.OwnerEngineerId));
+        b.Entity<RoleAssignment>().HasQueryFilter(a => CurrentOrganizationId == null || Engineers.Any(e => e.Id == a.EngineerId));
 
         // ── Through a project ───────────────────────────────────────────────────
         b.Entity<PulseTask>().HasQueryFilter(t => (ArchivedTasksVisible || t.ArchivedAt == null)
