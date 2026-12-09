@@ -1,6 +1,7 @@
 using Pulse.Domain.Alerts;
 using Pulse.Domain.Automations;
 using Pulse.Domain.CheckIns;
+using Pulse.Domain.Departments;
 using Pulse.Domain.Email;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Epics;
@@ -10,6 +11,7 @@ using Pulse.Domain.Notifications;
 using Pulse.Domain.Organizations;
 using Pulse.Domain.Overrides;
 using Pulse.Domain.Projects;
+using Pulse.Domain.RoleManagement;
 using Pulse.Domain.Reports;
 using Pulse.Domain.Sprints;
 using Pulse.Domain.Tasks;
@@ -116,6 +118,8 @@ public partial class PulseDbContext
         b.Entity<GoogleChatLinkCode>().HasQueryFilter(c => CurrentOrganizationId == null || c.OrganizationId == CurrentOrganizationId);
         b.Entity<FailedEmail>().HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == CurrentOrganizationId);
         b.Entity<SlackInstallation>().HasQueryFilter(s => CurrentOrganizationId == null || s.OrganizationId == CurrentOrganizationId);
+        b.Entity<Role>().HasQueryFilter(r => CurrentOrganizationId == null || r.OrganizationId == CurrentOrganizationId);
+        b.Entity<Department>().HasQueryFilter(d => CurrentOrganizationId == null || d.OrganizationId == CurrentOrganizationId);
 
         // ── Through an engineer ─────────────────────────────────────────────────
         b.Entity<RefreshToken>().HasQueryFilter(r => CurrentOrganizationId == null || Engineers.Any(e => e.Id == r.EngineerID));
@@ -163,5 +167,6 @@ public partial class PulseDbContext
         b.Entity<AlertMetricSnapshot>().HasQueryFilter(s => CurrentOrganizationId == null
             || (s.ScopeType == AlertScopeType.Team && Teams.Any(t => t.Id == s.ScopeId))
             || (s.ScopeType == AlertScopeType.Project && Projects.Any(p => p.Id == s.ScopeId)));
+        b.Entity<RolePermissionGrant>().HasQueryFilter(g => CurrentOrganizationId == null || Roles.Any(r => r.Id == g.RoleId));
     }
 }

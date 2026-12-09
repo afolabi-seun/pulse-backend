@@ -1,5 +1,6 @@
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
+using Pulse.Domain.Permissions;
 using Pulse.Infrastructure.Persistence;
 using Pulse.IntegrationTests.Infrastructure;
 using FluentAssertions;
@@ -97,6 +98,42 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
             .Should().Be(0, "org B's head of PMO must not see org A's earned points");
         (await CountAsync("task_progress_credits", where, Roles.HeadOfPmo, world.OrgAUserId, Organization.DefaultId))
             .Should().Be(1, "control: org A's head of PMO sees its own");
+    }
+
+    [Fact]
+    public async Task Roles_and_departments_stay_inside_their_organization()
+    {
+        var world = await SeedAsync();
+        Guid roleId, departmentId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
+            var role = Pulse.Domain.RoleManagement.Role.Create("RLS check role", Organization.DefaultId);
+            role.Grant("roles.view", Scope.Organisation);
+            var department = Pulse.Domain.Departments.Department.Create("RLS check dept", Organization.DefaultId);
+            db.Roles.Add(role);
+            db.Departments.Add(department);
+            await db.SaveChangesAsync();
+            roleId = role.Id;
+            departmentId = department.Id;
+        }
+
+        var rows = new (string Table, string Where)[]
+        {
+            ("roles", $"id = '{roleId}'"),
+            ("role_permissions", $"role_id = '{roleId}'"),
+            ("departments", $"id = '{departmentId}'"),
+        };
+
+        foreach (var (table, where) in rows)
+        {
+            (await CountAsync(table, where, Roles.HeadOfPmo, world.OrgBUserId, world.OrgBId))
+                .Should().Be(0, $"org B's head of PMO must not see org A's {table} row");
+            (await CountAsync(table, where, Roles.HeadOfPmo, world.OrgAUserId, Organization.DefaultId))
+                .Should().Be(1, $"control: org A's head of PMO sees its own {table} row");
+            (await CountAsync(table, where, "service", null, null))
+                .Should().Be(1, $"background work (no org) still sees {table}");
+        }
     }
 
     [Fact]

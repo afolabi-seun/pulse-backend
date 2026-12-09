@@ -473,6 +473,46 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                     b.ToTable("check_ins", (string)null);
                 });
 
+            modelBuilder.Entity("Pulse.Domain.Departments.Department", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("HeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("head_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasDefaultValue(new Guid("00000000-0000-0000-0000-000000000001"))
+                        .HasColumnName("organization_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_departments_organization_id_name");
+
+                    b.ToTable("departments", (string)null);
+                });
+
             modelBuilder.Entity("Pulse.Domain.Email.FailedEmail", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1372,6 +1412,86 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_weekly_reports_team_id_week_of");
 
                     b.ToTable("weekly_reports", (string)null);
+                });
+
+            modelBuilder.Entity("Pulse.Domain.RoleManagement.Role", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AssignableByDepartmentHeads")
+                        .HasColumnType("boolean")
+                        .HasColumnName("assignable_by_department_heads");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsStarterRole")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_starter_role");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasDefaultValue(new Guid("00000000-0000-0000-0000-000000000001"))
+                        .HasColumnName("organization_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_roles_organization_id_name");
+
+                    b.ToTable("roles", (string)null);
+                });
+
+            modelBuilder.Entity("Pulse.Domain.RoleManagement.RolePermissionGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("PermissionKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("permission_key");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_id");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scope");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId", "PermissionKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_role_permissions_role_id_permission_key");
+
+                    b.ToTable("role_permissions", (string)null);
                 });
 
             modelBuilder.Entity("Pulse.Domain.Sprints.Sprint", b =>
@@ -2338,6 +2458,16 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_google_chat_spaces_organizations_organization_id");
                 });
 
+            modelBuilder.Entity("Pulse.Domain.Departments.Department", b =>
+                {
+                    b.HasOne("Pulse.Domain.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_departments_organizations_organization_id");
+                });
+
             modelBuilder.Entity("Pulse.Domain.Email.FailedEmail", b =>
                 {
                     b.HasOne("Pulse.Domain.Organizations.Organization", null)
@@ -2417,6 +2547,25 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Pulse.Domain.RoleManagement.Role", b =>
+                {
+                    b.HasOne("Pulse.Domain.Organizations.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_roles_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("Pulse.Domain.RoleManagement.RolePermissionGrant", b =>
+                {
+                    b.HasOne("Pulse.Domain.RoleManagement.Role", null)
+                        .WithMany("Permissions")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Pulse.Domain.Tasks.TaskHistory", b =>
                 {
                     b.HasOne("Pulse.Domain.Tasks.PulseTask", null)
@@ -2444,6 +2593,11 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_threshold_settings_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("Pulse.Domain.RoleManagement.Role", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 
             modelBuilder.Entity("Pulse.Domain.Tasks.PulseTask", b =>

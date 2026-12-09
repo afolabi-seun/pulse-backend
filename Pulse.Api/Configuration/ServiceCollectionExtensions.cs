@@ -64,6 +64,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IEngineerRepository, EngineerRepository>();
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<ISlackInstallationRepository, SlackInstallationRepository>();
         services.AddScoped<IGoogleChatLinkCodeRepository, GoogleChatLinkCodeRepository>();
         services.AddScoped<ISlackTokenProvider, SlackTokenProvider>();
