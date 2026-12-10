@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Common;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Projects.Commands;
@@ -22,12 +23,14 @@ public class UpdateProjectHandler : IRequestHandler<UpdateProjectCommand, Servic
     private readonly IProjectRepository _projects;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public UpdateProjectHandler(IProjectRepository projects, IAuditLogRepository audit, IProjectAccessPolicy access)
+    public UpdateProjectHandler(IProjectRepository projects, IAuditLogRepository audit, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _projects = projects;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<ProjectDto>> Handle(UpdateProjectCommand cmd, CancellationToken ct)
@@ -36,7 +39,9 @@ public class UpdateProjectHandler : IRequestHandler<UpdateProjectCommand, Servic
         if (project is null)
             return ServiceResult<ProjectDto>.Fail("NOT_FOUND", $"Project '{cmd.ProjectId}' not found.");
 
-        if (!await _access.CanAccessProjectAsync(project.Id, cmd.ActorId, cmd.ActorRole, ct))
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("projects.edit", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessProjectAsync(project.Id, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<ProjectDto>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         if (cmd.Name is not null || cmd.Description is not null)

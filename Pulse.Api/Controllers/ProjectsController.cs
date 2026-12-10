@@ -77,7 +77,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Updates a project's name, description, or owner team (any PM+). Archiving requires PMO.</summary>
     [HttpPatch("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("projects.edit", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<ProjectDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -145,7 +145,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Permanently deletes a project. Rejected if the project has any tasks. PMO or Head of Product.</summary>
     [HttpDelete("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.ProjectDeleterOrAbove)]
+    [RequiresPermission("projects.delete", Scope.Organisation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
