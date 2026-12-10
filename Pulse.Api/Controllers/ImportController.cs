@@ -10,6 +10,7 @@ using Pulse.Application.Projects.Commands;
 using Pulse.Application.Tasks;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Application.Users.Commands;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -165,7 +166,7 @@ public class ImportController : ControllerBase
     /// Duplicate emails are skipped with a row-level failure.
     /// </summary>
     [HttpPost("users")]
-    [RequiresCapability(CapabilityRegistry.AnyHead)]
+    [RequiresPermission("import.users", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<ImportResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]

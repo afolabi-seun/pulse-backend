@@ -31,6 +31,7 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
     private readonly IAuditLogRepository _audit;
     private readonly IAppSettings _settings;
     private readonly IRoleAssignmentSync _roleAssignments;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public ImportUsersHandler(
         IEngineerRepository engineers,
@@ -40,8 +41,10 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
         IEmailQueue emailQueue,
         IAuditLogRepository audit,
         IAppSettings settings,
-        IRoleAssignmentSync roleAssignments)
+        IRoleAssignmentSync roleAssignments,
+        IRoleAccessResolver roleAccess)
     {
+        _roleAccess = roleAccess;
         _engineers = engineers;
         _teams = teams;
         _hasher = hasher;
@@ -59,6 +62,10 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
 
         if (cmd.Rows.Count > 200)
             return ServiceResult<ImportResult>.Fail("BUSINESS_RULE_VIOLATION", "Cannot import more than 200 users at once.");
+
+        var (isOrgWide, scopeProblem) = await UserManagementScope.ResolveAsync(cmd.ActorId, _roleAccess, ct, "import.users");
+        if (scopeProblem is not null)
+            return ServiceResult<ImportResult>.Fail(scopeProblem.Code, scopeProblem.Message);
 
         var existingEmails = (await _engineers.ListAllAsync(ct))
             .Select(e => e.Email)
@@ -97,8 +104,7 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
                 continue;
             }
 
-            var isPmo = Roles.UserManagementGlobalRoles.Contains(cmd.CallerRole);
-            if (!isPmo)
+            if (isOrgWide != true)
             {
                 var allowed = Roles.CreatableByDeptHead(cmd.CallerRole);
                 if (!allowed.Contains(row.Role))

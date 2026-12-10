@@ -9,6 +9,7 @@ using Pulse.Application.Teams;
 using Pulse.Application.Teams.Commands;
 using Pulse.Application.Teams.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -38,7 +39,7 @@ public class TeamsController : ControllerBase
 
     /// <summary>Creates a new team. PMO, or Product's manager/head.</summary>
     [HttpPost]
-    [RequiresCapability(CapabilityRegistry.TeamCreatorOrAbove)]
+    [RequiresPermission("teams.create", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<TeamDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -63,7 +64,7 @@ public class TeamsController : ControllerBase
 
     /// <summary>Updates a team's name, team lead, department, or deactivates it. PMO only.</summary>
     [HttpPatch("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.PmoOnly)]
+    [RequiresPermission("teams.edit", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<TeamDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
