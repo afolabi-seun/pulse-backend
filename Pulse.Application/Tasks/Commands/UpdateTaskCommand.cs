@@ -8,6 +8,7 @@ using Pulse.Application.Notifications;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Common;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 
@@ -61,6 +62,7 @@ public class UpdateTaskHandler : IRequestHandler<UpdateTaskCommand, ServiceResul
     private readonly ICheckInRepository _checkIns;
     private readonly ITeamRepository _teams;
     private readonly INotificationDispatcher _notify;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public UpdateTaskHandler(
         ITaskRepository tasks,
@@ -75,7 +77,8 @@ public class UpdateTaskHandler : IRequestHandler<UpdateTaskCommand, ServiceResul
         ISprintRepository sprints,
         ICheckInRepository checkIns,
         ITeamRepository teams,
-        INotificationDispatcher notify)
+        INotificationDispatcher notify,
+        IRoleAccessResolver roleAccess)
     {
         _notify = notify;
         _tasks = tasks;
@@ -90,6 +93,7 @@ public class UpdateTaskHandler : IRequestHandler<UpdateTaskCommand, ServiceResul
         _sprints = sprints;
         _checkIns = checkIns;
         _teams = teams;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(UpdateTaskCommand cmd, CancellationToken ct)
@@ -98,7 +102,10 @@ public class UpdateTaskHandler : IRequestHandler<UpdateTaskCommand, ServiceResul
         if (task is null)
             return ServiceResult<TaskDto>.Fail("NOT_FOUND", $"Task '{cmd.TaskId}' not found.");
 
-        var allowed = await _access.CanAccessTaskAsync(cmd.TaskId, cmd.ActorId, cmd.ActorRole, ct);
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
+        var allowed = await _access.CanAccessTaskAsync(cmd.TaskId, cmd.ActorId, cmd.ActorRole, scope, ct);
         if (!allowed)
             return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
 

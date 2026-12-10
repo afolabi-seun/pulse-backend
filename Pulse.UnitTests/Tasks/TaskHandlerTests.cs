@@ -34,6 +34,7 @@ public class TaskHandlerTests
     private readonly Mock<ISprintRepository> _sprints = new();
     private readonly Mock<ICheckInRepository> _checkIns = new();
     private readonly Mock<ITeamRepository> _teams = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public TaskHandlerTests()
     {
@@ -49,6 +50,12 @@ public class TaskHandlerTests
         _access
             .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _access
+            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _checkIns
             .Setup(c => c.GetByDateAsync(It.IsAny<DateOnly>(), It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<CheckIn>());
@@ -78,7 +85,8 @@ public class TaskHandlerTests
     private UpdateTaskHandler CreateUpdateHandler() =>
         new(_tasks.Object, _engineers.Object, _audit.Object, _escalationEvents.Object, _epics.Object,
             _dependencies.Object, _settings.Object, _access.Object, _projects.Object, _sprints.Object,
-            _checkIns.Object, _teams.Object, TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue));
+            _checkIns.Object, _teams.Object, TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue),
+            _roleAccess.Object);
 
     [Fact]
     public async Task UpdateTask_returns_NOT_FOUND_when_task_missing()
@@ -101,7 +109,7 @@ public class TaskHandlerTests
             .Setup(a => a.CanAccessProjectAsync(task.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         _access
-            .Setup(a => a.CanAccessTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreateUpdateHandler().Handle(
@@ -124,7 +132,7 @@ public class TaskHandlerTests
         // separate project access — this handler-level test only needs the boundary to hold,
         // not to re-derive that logic (covered directly by ProjectAccessPolicyTests).
         _access
-            .Setup(a => a.CanAccessTaskAsync(task.Id, actorId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(task.Id, actorId, It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var result = await CreateUpdateHandler().Handle(
@@ -611,7 +619,7 @@ public class TaskHandlerTests
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _engineers.Setup(r => r.GetByIdAsync(someoneElse.Id, default)).ReturnsAsync(someoneElse);
         _engineers.Setup(r => r.GetByIdAsync(actorId, default)).ReturnsAsync(ActiveEngineer());
-        _access.Setup(a => a.CanAccessTaskAsync(task.Id, actorId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(task.Id, actorId, Roles.Engineer, It.IsAny<Scope?>(), default)).ReturnsAsync(true);
 
         var result = await CreateUpdateHandler().Handle(
             new UpdateTaskCommand(task.Id, null, null, null, null, null, null, null, null, null, someoneElse.Id, null, null, null, null, null, null, null, null, null, actorId, null, Roles.Engineer), default);

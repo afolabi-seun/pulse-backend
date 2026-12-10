@@ -5,6 +5,7 @@ using Pulse.Application.Notifications;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Commands;
@@ -34,6 +35,7 @@ public class AssignTaskHandler : IRequestHandler<AssignTaskCommand, ServiceResul
     private readonly IProjectAccessPolicy _access;
     private readonly INotificationDispatcher _notify;
     private readonly IAppSettings _settings;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public AssignTaskHandler(
         ITaskRepository tasks,
@@ -43,7 +45,8 @@ public class AssignTaskHandler : IRequestHandler<AssignTaskCommand, ServiceResul
         IProjectRepository projects,
         IProjectAccessPolicy access,
         INotificationDispatcher notify,
-        IAppSettings settings)
+        IAppSettings settings,
+        IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _engineers = engineers;
@@ -53,6 +56,7 @@ public class AssignTaskHandler : IRequestHandler<AssignTaskCommand, ServiceResul
         _access = access;
         _notify = notify;
         _settings = settings;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(AssignTaskCommand cmd, CancellationToken ct)
@@ -65,7 +69,10 @@ public class AssignTaskHandler : IRequestHandler<AssignTaskCommand, ServiceResul
             return ServiceResult<TaskDto>.Fail("BUSINESS_RULE_VIOLATION",
                 "This task already has an assignee — use reassignment or Loan task instead.");
 
-        if (!await _access.CanAccessTaskAsync(cmd.TaskId, cmd.ActorId, cmd.ActorRole, ct))
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessTaskAsync(cmd.TaskId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
 
         // Claiming a sprint-committed task for yourself needs no extra capability beyond project
