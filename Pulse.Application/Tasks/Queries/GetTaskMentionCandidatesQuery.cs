@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Engineers;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Queries;
@@ -19,12 +20,15 @@ public class GetTaskMentionCandidatesHandler : IRequestHandler<GetTaskMentionCan
     private readonly ITaskRepository _tasks;
     private readonly IProjectAccessPolicy _access;
     private readonly IEngineerRepository _engineers;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public GetTaskMentionCandidatesHandler(ITaskRepository tasks, IProjectAccessPolicy access, IEngineerRepository engineers)
+    public GetTaskMentionCandidatesHandler(ITaskRepository tasks, IProjectAccessPolicy access, IEngineerRepository engineers,
+        IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _access = access;
         _engineers = engineers;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<IReadOnlyList<EngineerDto>>> Handle(GetTaskMentionCandidatesQuery query, CancellationToken ct)
@@ -36,10 +40,14 @@ public class GetTaskMentionCandidatesHandler : IRequestHandler<GetTaskMentionCan
         // Same org-wide read-only viewer bypass GetTaskQuery uses — the task drawer's comment box
         // loads these candidates for any viewer who can open the task (an Executive can post a comment, so needs the list; HR and Accountant
         // can only read).
-        var allowed = Roles.IsOrgReadOnlyViewer(query.ActorRole)
-            || await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, ct);
-        if (!allowed)
-            return ServiceResult<IReadOnlyList<EngineerDto>>.Fail("FORBIDDEN", "You do not have access to this task.");
+        if (!Roles.IsOrgReadOnlyViewer(query.ActorRole))
+        {
+            // RBAC port (RB-20): resolved "tasks.view" permission+scope, not a role-name allowlist.
+            var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+            var scope = resolved.TryGetValue("tasks.view", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, scope, ct))
+                return ServiceResult<IReadOnlyList<EngineerDto>>.Fail("FORBIDDEN", "You do not have access to this task.");
+        }
 
         var ids = (await _access.GetAccessibleEngineerIdsAsync(task.ProjectId, ct)).ToHashSet();
         if (task.CreatedById is Guid creatorId)

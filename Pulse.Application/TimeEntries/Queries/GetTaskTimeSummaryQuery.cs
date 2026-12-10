@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.TimeEntries.Queries;
@@ -19,14 +20,17 @@ public class GetTaskTimeSummaryHandler : IRequestHandler<GetTaskTimeSummaryQuery
     private readonly ITaskRepository _tasks;
     private readonly IEngineerRepository _engineers;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetTaskTimeSummaryHandler(
-        ITimeEntryRepository timeEntries, ITaskRepository tasks, IEngineerRepository engineers, IProjectAccessPolicy access)
+        ITimeEntryRepository timeEntries, ITaskRepository tasks, IEngineerRepository engineers, IProjectAccessPolicy access,
+        IRoleAccessResolver roleAccess)
     {
         _timeEntries = timeEntries;
         _tasks = tasks;
         _engineers = engineers;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskTimeSummaryDto>> Handle(GetTaskTimeSummaryQuery query, CancellationToken ct)
@@ -35,8 +39,14 @@ public class GetTaskTimeSummaryHandler : IRequestHandler<GetTaskTimeSummaryQuery
         if (task is null)
             return ServiceResult<TaskTimeSummaryDto>.Fail("NOT_FOUND", $"Task '{query.TaskId}' not found.");
 
-        if (!Roles.IsOrgReadOnlyViewer(query.ActorRole) && !await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, ct))
-            return ServiceResult<TaskTimeSummaryDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        if (!Roles.IsOrgReadOnlyViewer(query.ActorRole))
+        {
+            // RBAC port (RB-20): resolved "tasks.view" permission+scope, not a role-name allowlist.
+            var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+            var scope = resolved.TryGetValue("tasks.view", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, scope, ct))
+                return ServiceResult<TaskTimeSummaryDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        }
 
         var totalHours = await _timeEntries.GetTotalHoursByTaskAsync(query.TaskId, ct);
 
