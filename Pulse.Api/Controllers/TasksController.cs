@@ -623,7 +623,7 @@ public class TasksController : ControllerBase
     /// The operation proceeds even if it would flag overwork — the warning is surfaced in the response.
     /// </remarks>
     [HttpPost("bulk-reassign")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("tasks.edit", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<BulkReassignResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -635,7 +635,7 @@ public class TasksController : ControllerBase
 
     /// <summary>Bulk changes the status of a list of tasks to 'done' or 'active'. Returns count of tasks actually changed.</summary>
     [HttpPost("bulk-status")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("tasks.edit", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> BulkStatusChange([FromBody] BulkStatusChangeRequest request) =>
