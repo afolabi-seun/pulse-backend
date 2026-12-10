@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 
@@ -32,19 +33,22 @@ public class BulkCreateTasksHandler : IRequestHandler<BulkCreateTasksCommand, Se
     private readonly IEngineerRepository _engineers;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public BulkCreateTasksHandler(
         ITaskRepository tasks,
         IProjectRepository projects,
         IEngineerRepository engineers,
         IAuditLogRepository audit,
-        IProjectAccessPolicy access)
+        IProjectAccessPolicy access,
+        IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _projects = projects;
         _engineers = engineers;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<BulkCreateTasksResult>> Handle(BulkCreateTasksCommand cmd, CancellationToken ct)
@@ -61,8 +65,10 @@ public class BulkCreateTasksHandler : IRequestHandler<BulkCreateTasksCommand, Se
         if (project.Status == Domain.Projects.ProjectStatus.Paused)
             return ServiceResult<BulkCreateTasksResult>.Fail("BUSINESS_RULE_VIOLATION", "This project is paused — cannot add tasks to it.");
 
-        // Department heads may only bulk-import into projects they can access; PM/PMO are global.
-        if (!await _access.CanAccessProjectAsync(cmd.ProjectId, cmd.ActorId, cmd.ActorRole, ct))
+        // RBAC port (RB-20): resolved "tasks.create" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.create", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessProjectAsync(cmd.ProjectId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<BulkCreateTasksResult>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         var failures = new List<BulkCreateFailure>();

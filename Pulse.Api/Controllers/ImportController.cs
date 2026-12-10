@@ -80,6 +80,7 @@ public class ImportController : ControllerBase
     /// Projects are matched by name (case-insensitive). Engineers are matched by email.
     /// </summary>
     [HttpPost("tasks")]
+    [RequiresPermission("import.tasks", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<ImportResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]

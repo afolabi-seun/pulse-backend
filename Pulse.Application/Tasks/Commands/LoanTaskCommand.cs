@@ -5,6 +5,7 @@ using Pulse.Application.Notifications;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Commands;
@@ -27,6 +28,7 @@ public class LoanTaskHandler : IRequestHandler<LoanTaskCommand, ServiceResult<Ta
     private readonly IProjectRepository _projects;
     private readonly INotificationDispatcher _notify;
     private readonly IAppSettings _settings;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public LoanTaskHandler(
         ITaskRepository tasks,
@@ -36,7 +38,8 @@ public class LoanTaskHandler : IRequestHandler<LoanTaskCommand, ServiceResult<Ta
         IEscalationEventRepository escalationEvents,
         IProjectRepository projects,
         INotificationDispatcher notify,
-        IAppSettings settings)
+        IAppSettings settings,
+        IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _engineers = engineers;
@@ -46,6 +49,7 @@ public class LoanTaskHandler : IRequestHandler<LoanTaskCommand, ServiceResult<Ta
         _projects = projects;
         _notify = notify;
         _settings = settings;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(LoanTaskCommand cmd, CancellationToken ct)
@@ -64,13 +68,18 @@ public class LoanTaskHandler : IRequestHandler<LoanTaskCommand, ServiceResult<Ta
             ? allTeams.FirstOrDefault(t => t.Id == currentAssignee.TeamId.Value)
             : null;
 
-        // A department head or PMO (Head of PMO / Project Manager) isn't the designated lead of
-        // any one team — they already have company-wide reach everywhere else in the app, so
-        // "must be your own team's task" doesn't apply to them the way it does to a plain Team
-        // Lead. Only a plain Team Lead is restricted to loaning tasks currently on the team they
-        // actually lead.
-        if (!Roles.HeadRoles.Contains(cmd.ActorRole) && cmd.ActorRole != Roles.ProjectManager)
+        // RBAC port (RB-20): resolved "tasks.loan" permission+scope, not a role-name check. A
+        // department head or PMO (Head of PMO / Project Manager) isn't the designated lead of any
+        // one team — they already have company-wide reach everywhere else in the app, so "must be
+        // your own team's task" doesn't apply to them the way it does to a plain Team Lead. Only a
+        // plain Team Lead is restricted to loaning tasks currently on the team they actually lead.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.loan", out var granted) ? granted : (Scope?)null;
+        if (scope != Scope.Organisation)
         {
+            if (scope != Scope.Team)
+                return ServiceResult<TaskDto>.Fail("BUSINESS_RULE_VIOLATION", "You do not have permission to loan tasks.");
+
             var actorTeam = allTeams.FirstOrDefault(t => t.TeamLeadId == cmd.ActorId);
             if (actorTeam is null)
                 return ServiceResult<TaskDto>.Fail("BUSINESS_RULE_VIOLATION",

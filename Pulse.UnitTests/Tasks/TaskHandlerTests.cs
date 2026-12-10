@@ -7,6 +7,7 @@ using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.CheckIns;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.Escalations;
 using FluentAssertions;
@@ -1242,9 +1243,10 @@ public class TaskHandlerTests
     // ── DeleteCommentHandler ──────────────────────────────────────────────────
 
     private readonly Mock<ITaskCommentRepository> _comments = new();
+    private readonly Mock<IRoleAccessResolver> _deleteCommentRoleAccess = new();
 
     private DeleteCommentHandler CreateDeleteCommentHandler() =>
-        new(_comments.Object);
+        new(_comments.Object, _deleteCommentRoleAccess.Object);
 
     private static TaskComment SomeComment(Guid? authorId = null) =>
         TaskComment.Create(Guid.NewGuid(), authorId ?? Guid.NewGuid(), "body");
@@ -1268,6 +1270,9 @@ public class TaskHandlerTests
     {
         var comment = SomeComment();
         _comments.Setup(r => r.GetByIdAsync(comment.Id, default)).ReturnsAsync(comment);
+        _deleteCommentRoleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
 
         var result = await CreateDeleteCommentHandler().Handle(
             new DeleteCommentCommand(comment.Id, Guid.NewGuid(), Roles.Engineer), default);
@@ -1284,6 +1289,9 @@ public class TaskHandlerTests
     {
         var comment = SomeComment();
         _comments.Setup(r => r.GetByIdAsync(comment.Id, default)).ReturnsAsync(comment);
+        _deleteCommentRoleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["tasks.comment.delete"] = Scope.Organisation });
 
         var result = await CreateDeleteCommentHandler().Handle(
             new DeleteCommentCommand(comment.Id, Guid.NewGuid(), role), default);

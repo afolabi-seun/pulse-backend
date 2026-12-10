@@ -63,6 +63,18 @@ public interface IProjectAccessPolicy
     Task<bool> CanAccessTaskAsync(Guid taskId, Guid actorId, string actorRole, CancellationToken ct = default);
 
     /// <summary>
+    /// RBAC port (RB-20): same check as <see cref="CanAccessTaskAsync(Guid, Guid, string, CancellationToken)"/>,
+    /// but driven by an already-RESOLVED permission Scope — for a caller (tasks.comment, …) that governs
+    /// a different permission key than tasks.view and must resolve that key itself. The real method has
+    /// no concept of "which permission" at all, just one role classification shared with the project leg,
+    /// so this composes on the caller-supplied scope rather than re-resolving tasks.view internally,
+    /// keeping two independently-seeded permissions honest about not silently assuming they stay in
+    /// lockstep. Being the task's assignee (and the unassigned-QA-subtask parent-assignee carve-out)
+    /// remain unconditional grants, exactly as before.
+    /// </summary>
+    Task<bool> CanAccessTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default);
+
+    /// <summary>
     /// Returns true if the actor may VIEW a task — everything <see cref="CanAccessTaskAsync"/>
     /// allows, plus a read-only manager's-eye carve-out: a TeamLead/department head can always view
     /// (never edit, comment, assign, start a timer on, or vote on) a task assigned to one of their
@@ -73,6 +85,13 @@ public interface IProjectAccessPolicy
     /// <see cref="CanAccessTaskAsync"/> unchanged.
     /// </summary>
     Task<bool> CanViewTaskAsync(Guid taskId, Guid actorId, string actorRole, CancellationToken ct = default);
+
+    /// <summary>RBAC port (RB-20): Scope-accepting overload — see <see cref="CanAccessTaskAsync(Guid, Guid, string, Scope?, CancellationToken)"/>'s
+    /// doc comment. The TeamLead/department-head read-only carve-out is gated on Department scope
+    /// standing in for DepartmentHeadRoles — under today's real classification only DepartmentHeadRoles
+    /// ever resolves to Department scope for a permission sharing this mechanism, so this is a faithful
+    /// translation, not a narrowing.</summary>
+    Task<bool> CanViewTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default);
 }
 
 public class ProjectAccessPolicy : IProjectAccessPolicy
@@ -366,6 +385,56 @@ public class ProjectAccessPolicy : IProjectAccessPolicy
             return true;
 
         if (actorRole != Roles.TeamLead && !DepartmentHeadRoles.Contains(actorRole))
+            return false;
+
+        var task = await _tasks.GetByIdAsync(taskId, ct);
+        if (task?.AssigneeId is not Guid assigneeId)
+            return false;
+
+        var assignee = await _engineers.GetByIdAsync(assigneeId, ct);
+        if (assignee?.TeamId is not Guid assigneeTeamId)
+            return false;
+
+        if (actorRole == Roles.TeamLead)
+        {
+            var ledTeam = await DepartmentScope.GetLedTeamAsync(actorId, _teams, ct);
+            return ledTeam?.Id == assigneeTeamId;
+        }
+
+        var actor = await _engineers.GetByIdAsync(actorId, ct);
+        if (actor?.TeamId is not Guid actorTeamId)
+            return false;
+
+        var actorTeam = await _teams.GetByIdAsync(actorTeamId, ct);
+        var assigneeTeam = await _teams.GetByIdAsync(assigneeTeamId, ct);
+        return actorTeam?.Department is not null && actorTeam.Department == assigneeTeam?.Department;
+    }
+
+    public async Task<bool> CanAccessTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default)
+    {
+        var task = await _tasks.GetByIdAsync(taskId, ct);
+        if (task is null)
+            return false;
+
+        if (task.AssigneeId == actorId || await CanAccessProjectAsync(task.ProjectId, actorId, actorRole, scope, ct))
+            return true;
+
+        if (task.AssigneeId is null && task.ParentTaskId is Guid parentTaskId)
+        {
+            var parent = await _tasks.GetByIdAsync(parentTaskId, ct);
+            if (parent?.AssigneeId == actorId)
+                return true;
+        }
+
+        return false;
+    }
+
+    public async Task<bool> CanViewTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default)
+    {
+        if (await CanAccessTaskAsync(taskId, actorId, actorRole, scope, ct))
+            return true;
+
+        if (actorRole != Roles.TeamLead && scope != Scope.Department)
             return false;
 
         var task = await _tasks.GetByIdAsync(taskId, ct);
