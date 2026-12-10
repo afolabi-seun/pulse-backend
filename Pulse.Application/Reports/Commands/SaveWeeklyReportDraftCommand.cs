@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Reports;
 using MediatR;
 
@@ -29,6 +30,7 @@ public class SaveWeeklyReportDraftHandler : IRequestHandler<SaveWeeklyReportDraf
     private readonly IProjectAccessPolicy _access;
     private readonly EngineerWorkloadAssessor _assessor;
     private readonly OverworkThresholds _thresholds;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public SaveWeeklyReportDraftHandler(
         IEngineerRepository engineers,
@@ -40,7 +42,8 @@ public class SaveWeeklyReportDraftHandler : IRequestHandler<SaveWeeklyReportDraf
         IWeeklyReportRepository weeklyReports,
         IProjectAccessPolicy access,
         EngineerWorkloadAssessor assessor,
-        OverworkThresholds thresholds)
+        OverworkThresholds thresholds,
+        IRoleAccessResolver roleAccess)
     {
         _engineers = engineers;
         _teams = teams;
@@ -52,11 +55,15 @@ public class SaveWeeklyReportDraftHandler : IRequestHandler<SaveWeeklyReportDraf
         _access = access;
         _assessor = assessor;
         _thresholds = thresholds;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<WeeklyReportDto>> Handle(SaveWeeklyReportDraftCommand cmd, CancellationToken ct)
     {
-        var authResult = await WeeklyReportAssembler.AuthorizeWriteAsync(cmd.ActorId, cmd.ActorRole, cmd.TeamId, _engineers, _access, ct);
+        // RBAC port (RB-20): resolved "reports.weekly.edit" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("reports.weekly.edit", out var granted) ? granted : (Scope?)null;
+        var authResult = await WeeklyReportAssembler.AuthorizeWriteAsync(cmd.ActorId, cmd.ActorRole, cmd.TeamId, scope, _engineers, _access, ct);
         if (!authResult.IsSuccess)
             return ServiceResult<WeeklyReportDto>.Fail(authResult.ErrorCode!, authResult.ErrorMessage!);
 
