@@ -9,6 +9,7 @@ using Pulse.Application.Projects;
 using Pulse.Application.Projects.Commands;
 using Pulse.Application.Projects.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
@@ -198,7 +199,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Returns all projects the caller is currently following, with live task summaries.</summary>
     [HttpGet("followed")]
-    [RequiresCapability(CapabilityRegistry.ProjectFollow)]
+    [RequiresPermission("projects.follow", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<FollowedProjectDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -207,7 +208,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Follows a project. Notifies the project's team leads. Idempotent.</summary>
     [HttpPost("{id:guid}/follow")]
-    [RequiresCapability(CapabilityRegistry.ProjectFollow)]
+    [RequiresPermission("projects.follow", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -217,7 +218,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Unfollows a project. Idempotent.</summary>
     [HttpDelete("{id:guid}/follow")]
-    [RequiresCapability(CapabilityRegistry.ProjectFollow)]
+    [RequiresPermission("projects.follow", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]

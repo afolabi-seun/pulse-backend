@@ -176,10 +176,12 @@ public class OrganizationIsolationTests : IntegrationTestBase, IClassFixture<Pul
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
         var engineer = Engineer.Create(name, email, hasher.Hash("Str0ng!Pass12"), Roles.Engineer, 20, 14);
         engineer.AssignToTeam(teamId);
         db.Engineers.Add(engineer);
         await db.SaveChangesAsync();
+        await roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, Roles.Engineer, assignedById: null);
         return engineer;
     }
 

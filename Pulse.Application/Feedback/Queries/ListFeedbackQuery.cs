@@ -14,22 +14,25 @@ public class ListFeedbackHandler : IRequestHandler<ListFeedbackQuery, ServiceRes
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository     _teams;
     private readonly IAuditLogRepository _auditLog;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public ListFeedbackHandler(
         IFeedbackRepository feedback,
         IEngineerRepository engineers,
         ITeamRepository     teams,
-        IAuditLogRepository auditLog)
+        IAuditLogRepository auditLog,
+        IRoleAccessResolver roleAccess)
     {
         _feedback  = feedback;
         _engineers = engineers;
         _teams     = teams;
         _auditLog  = auditLog;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<IReadOnlyList<FeedbackDto>>> Handle(ListFeedbackQuery query, CancellationToken ct)
     {
-        var dept = await FeedbackScope.ResolveDepartmentAsync(query.ActorRole, query.ActorId, _engineers, _teams, ct);
+        var dept = await FeedbackScope.ResolveDepartmentAsync(query.ActorId, _roleAccess, _engineers, _teams, ct);
 
         var entries = dept is not null
             ? await _feedback.ListByDepartmentAsync(dept, query.WeekOf, ct)
