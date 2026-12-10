@@ -6,6 +6,7 @@ using Pulse.Api.Common;
 using Pulse.Application.Common;
 using Pulse.Application.Escalations;
 using Pulse.Application.Escalations.Queries;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -15,7 +16,7 @@ namespace Pulse.Api.Controllers;
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/escalations")]
 [Tags("Escalations")]
-[RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead)]
+[RequiresPermission("escalations.view", Scope.Team)]
 public class EscalationsController : ControllerBase
 {
     private readonly IMediator _mediator;

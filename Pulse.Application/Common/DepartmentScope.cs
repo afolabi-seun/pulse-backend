@@ -107,4 +107,27 @@ public static class DepartmentScope
     /// </summary>
     public static async Task<Team?> GetLedTeamAsync(Guid actorId, ITeamRepository teams, CancellationToken ct) =>
         (await teams.ListAllAsync(ct)).FirstOrDefault(t => t.TeamLeadId == actorId);
+
+    /// <summary>
+    /// The ids of every engineer on the actor's own realm team — the led team if they lead one
+    /// (Team.TeamLeadId), else their own Engineer.TeamId (e.g. a plain ProductManager, who is
+    /// Team-scoped for some permissions but leads no team) — plus the actor themselves
+    /// unconditionally, so a Team-scoped head/lead with no team of their own still at least sees
+    /// their own records. Used by escalations.view's Team-scope branch.
+    /// </summary>
+    public static async Task<HashSet<Guid>> TeamEngineerIdsAsync(
+        Guid actorId, IEngineerRepository engineers, ITeamRepository teams, CancellationToken ct)
+    {
+        var ledTeam = await GetLedTeamAsync(actorId, teams, ct);
+        var teamId = ledTeam?.Id ?? (await engineers.GetByIdAsync(actorId, ct))?.TeamId;
+
+        var ids = teamId is null
+            ? new HashSet<Guid>()
+            : (await engineers.ListAllAsync(ct))
+                .Where(e => e.TeamId == teamId)
+                .Select(e => e.Id)
+                .ToHashSet();
+        ids.Add(actorId);
+        return ids;
+    }
 }
