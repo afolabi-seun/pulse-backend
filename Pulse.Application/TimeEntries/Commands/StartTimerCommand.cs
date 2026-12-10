@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Common;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.TimeEntries;
 using MediatR;
 
@@ -24,10 +25,12 @@ public class StartTimerHandler : IRequestHandler<StartTimerCommand, ServiceResul
     private readonly ISubtaskRepository _subtasks;
     private readonly IProjectAccessPolicy _access;
     private readonly IAuditLogRepository _audit;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public StartTimerHandler(
         IActiveTimerRepository timers, ITimeEntryRepository timeEntries, ITaskRepository tasks,
-        ISubtaskRepository subtasks, IProjectAccessPolicy access, IAuditLogRepository audit)
+        ISubtaskRepository subtasks, IProjectAccessPolicy access, IAuditLogRepository audit,
+        IRoleAccessResolver roleAccess)
     {
         _timers = timers;
         _timeEntries = timeEntries;
@@ -35,6 +38,7 @@ public class StartTimerHandler : IRequestHandler<StartTimerCommand, ServiceResul
         _subtasks = subtasks;
         _access = access;
         _audit = audit;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<ActiveTimerDto>> Handle(StartTimerCommand cmd, CancellationToken ct)
@@ -54,7 +58,12 @@ public class StartTimerHandler : IRequestHandler<StartTimerCommand, ServiceResul
             if (task is null)
                 return ServiceResult<ActiveTimerDto>.Fail("NOT_FOUND", $"Task '{cmd.TaskId}' not found.");
 
-            if (!await _access.CanAccessTaskAsync(cmd.TaskId.Value, cmd.ActorId, cmd.ActorRole, ct))
+            // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check —
+            // starting a timer mutates the task (assigns it, sets points, activates it), the same
+            // real edits UpdateTaskHandler/AssignTaskHandler make, gated by the same mechanism.
+            var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+            var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanAccessTaskAsync(cmd.TaskId.Value, cmd.ActorId, cmd.ActorRole, scope, ct))
                 return ServiceResult<ActiveTimerDto>.Fail("FORBIDDEN", "You do not have access to this task.");
 
             Domain.Tasks.Subtask? subtask = null;
