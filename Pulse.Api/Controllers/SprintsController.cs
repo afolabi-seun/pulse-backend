@@ -8,6 +8,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Sprints;
 using Pulse.Application.Sprints.Commands;
 using Pulse.Application.Sprints.Queries;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -53,7 +54,7 @@ public class SprintsController : ControllerBase
 
     /// <summary>Creates a new sprint for the given project. The sprint's team is derived from the project's owning team.</summary>
     [HttpPost]
-    [RequiresCapability(CapabilityRegistry.SprintCreatorOrAbove)]
+    [RequiresPermission("sprints.create", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<SprintDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -85,7 +86,7 @@ public class SprintsController : ControllerBase
     /// Cannot update a Completed sprint's details.
     /// </remarks>
     [HttpPatch("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.SprintCreatorOrAbove)]
+    [RequiresPermission("sprints.manage", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<SprintDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -101,7 +102,7 @@ public class SprintsController : ControllerBase
 
     /// <summary>Deletes a sprint. Only Planning-status sprints can be deleted.</summary>
     [HttpDelete("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.AnyHead)]
+    [RequiresPermission("sprints.delete", Scope.Department)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]

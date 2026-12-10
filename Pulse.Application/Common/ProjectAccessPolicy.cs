@@ -38,6 +38,18 @@ public interface IProjectAccessPolicy
     Task<bool> CanAccessTeamAsync(Guid teamId, Guid actorId, string actorRole, CancellationToken ct = default);
 
     /// <summary>
+    /// RBAC port (RB-20): same check as <see cref="CanAccessTeamAsync(Guid, Guid, string, CancellationToken)"/>,
+    /// but driven by an already-RESOLVED permission Scope instead of this class's own hardcoded
+    /// GlobalRoles/DepartmentHeadRoles/TeamLead role-set classification — for a caller (sprints.manage,
+    /// sprints.delete, …) that governs a different permission key than any project-view concern and
+    /// must resolve that key itself. This method carries no special-case resource grants at all — it
+    /// is pure role-classification plus a team/department match, so only the role-set checks change;
+    /// the department-head and team-lead "unscoped if no team" carve-outs and the plain-IC own-team
+    /// match are unchanged.
+    /// </summary>
+    Task<bool> CanAccessTeamAsync(Guid teamId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default);
+
+    /// <summary>
     /// Returns true if the actor may view a sprint. A sprint is visible to the team that runs it
     /// (and that team's department / global roles), <em>or</em> to anyone who can access a project
     /// that has a task in the sprint — engineers can be members of projects run by other teams.
@@ -272,6 +284,39 @@ public class ProjectAccessPolicy : IProjectAccessPolicy
         // Individual contributors: only their own team.
         var ic = await _engineers.GetByIdAsync(actorId, ct);
         return ic?.TeamId == teamId;
+    }
+
+    public async Task<bool> CanAccessTeamAsync(Guid teamId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default)
+    {
+        if (await _teams.GetByIdAsync(teamId, ct) is null)
+            return false;
+
+        if (scope == Scope.Organisation)
+            return true;
+
+        if (scope == Scope.Department)
+        {
+            var actor = await _engineers.GetByIdAsync(actorId, ct);
+            if (actor?.TeamId is not Guid actorTeamId)
+                return true; // head with no team is unscoped (mirrors the role-based overload)
+            var actorTeam = await _teams.GetByIdAsync(actorTeamId, ct);
+            if (actorTeam?.Department is not string department)
+                return true;
+            var team = await _teams.GetByIdAsync(teamId, ct);
+            return team?.Department == department;
+        }
+
+        // TeamLead's led-team mechanic and the plain-IC own-team match are UNCONDITIONAL in the
+        // role-based overload — reached by any actor not already handled above, with no permission
+        // grant required at all for either leg, exactly as the role-based overload's own fall-through.
+        if (actorRole == Roles.TeamLead)
+        {
+            var ledTeam = await DepartmentScope.GetLedTeamAsync(actorId, _teams, ct);
+            return ledTeam is null || ledTeam.Id == teamId;
+        }
+
+        var ic2 = await _engineers.GetByIdAsync(actorId, ct);
+        return ic2?.TeamId == teamId;
     }
 
     public async Task<bool> CanAccessSprintAsync(Guid sprintId, Guid teamId, Guid actorId, string actorRole, CancellationToken ct = default)
