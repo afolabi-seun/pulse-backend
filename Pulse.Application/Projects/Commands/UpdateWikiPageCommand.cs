@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using MediatR;
 
@@ -19,11 +20,13 @@ public class UpdateWikiPageHandler : IRequestHandler<UpdateWikiPageCommand, Serv
 {
     private readonly IWikiRepository _wiki;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public UpdateWikiPageHandler(IWikiRepository wiki, IProjectAccessPolicy access)
+    public UpdateWikiPageHandler(IWikiRepository wiki, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _wiki = wiki;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<WikiPageDto>> Handle(UpdateWikiPageCommand cmd, CancellationToken ct)
@@ -36,7 +39,9 @@ public class UpdateWikiPageHandler : IRequestHandler<UpdateWikiPageCommand, Serv
         if (page is null || page.ProjectId != cmd.ProjectId)
             return ServiceResult<WikiPageDto>.Fail("NOT_FOUND", "Wiki page not found.");
 
-        if (!await _access.CanAccessProjectAsync(page.ProjectId, cmd.ActorId, cmd.ActorRole, ct))
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("wiki.edit", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessProjectAsync(page.ProjectId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<WikiPageDto>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         var revision = WikiPageRevision.Create(page.Id, page.Title, page.Content, cmd.ActorId);

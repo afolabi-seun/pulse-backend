@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using MediatR;
 
@@ -19,12 +20,14 @@ public class CreateWikiPageHandler : IRequestHandler<CreateWikiPageCommand, Serv
     private readonly IWikiRepository _wiki;
     private readonly IProjectRepository _projects;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public CreateWikiPageHandler(IWikiRepository wiki, IProjectRepository projects, IProjectAccessPolicy access)
+    public CreateWikiPageHandler(IWikiRepository wiki, IProjectRepository projects, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _wiki = wiki;
         _projects = projects;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<WikiPageDto>> Handle(CreateWikiPageCommand cmd, CancellationToken ct)
@@ -38,7 +41,9 @@ public class CreateWikiPageHandler : IRequestHandler<CreateWikiPageCommand, Serv
         if (project is null)
             return ServiceResult<WikiPageDto>.Fail("NOT_FOUND", "Project not found.");
 
-        if (!await _access.CanAccessProjectAsync(project.Id, cmd.ActorId, cmd.ActorRole, ct))
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("wiki.edit", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessProjectAsync(project.Id, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<WikiPageDto>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         var page = WikiPage.Create(cmd.ProjectId, cmd.Title, cmd.Content, cmd.ActorId, cmd.RestrictedToMembers, category);

@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Projects;
 using Pulse.Application.Projects.Commands;
 using Pulse.Application.Projects.Queries;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using FluentAssertions;
 using Moq;
@@ -14,12 +15,22 @@ public class WikiHandlerTests
     private readonly Mock<IWikiRepository> _wiki = new();
     private readonly Mock<IProjectRepository> _projects = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public WikiHandlerTests()
     {
         _access
             .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        // GetWikiPage/CreateWikiPage/UpdateWikiPage now call the Scope-accepting overload — default it
+        // to the same "allowed" behavior as the role-based one above, same as every test in this file
+        // already assumes unless it sets up CanAccessProjectAsync itself.
+        _access
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
     }
 
     private static Project AnyProject() => Project.Create("Test project");
@@ -70,7 +81,7 @@ public class WikiHandlerTests
         _wiki.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), default))
             .ReturnsAsync((WikiPage?)null);
 
-        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object)
+        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object)
             .Handle(new GetWikiPageQuery(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), ""), default);
 
         result.IsSuccess.Should().BeFalse();
@@ -83,7 +94,7 @@ public class WikiHandlerTests
         var page = AnyPage();
         _wiki.Setup(r => r.GetByIdAsync(page.Id, default)).ReturnsAsync(page);
 
-        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object)
+        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object)
             .Handle(new GetWikiPageQuery(Guid.NewGuid(), page.Id, Guid.NewGuid(), ""), default);
 
         result.IsSuccess.Should().BeFalse();
@@ -96,7 +107,7 @@ public class WikiHandlerTests
         var page = AnyPage();
         _wiki.Setup(r => r.GetByIdAsync(page.Id, default)).ReturnsAsync(page);
 
-        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object)
+        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object)
             .Handle(new GetWikiPageQuery(page.ProjectId, page.Id, Guid.NewGuid(), ""), default);
 
         result.IsSuccess.Should().BeTrue();
@@ -112,7 +123,7 @@ public class WikiHandlerTests
         _projects.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), default))
             .ReturnsAsync((Project?)null);
 
-        var result = await new CreateWikiPageHandler(_wiki.Object, _projects.Object, _access.Object)
+        var result = await new CreateWikiPageHandler(_wiki.Object, _projects.Object, _access.Object, _roleAccess.Object)
             .Handle(new CreateWikiPageCommand(Guid.NewGuid(), "Title", "Content", Guid.NewGuid()), default);
 
         result.IsSuccess.Should().BeFalse();
@@ -126,7 +137,7 @@ public class WikiHandlerTests
         _projects.Setup(r => r.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
 
         var actorId = Guid.NewGuid();
-        var result = await new CreateWikiPageHandler(_wiki.Object, _projects.Object, _access.Object)
+        var result = await new CreateWikiPageHandler(_wiki.Object, _projects.Object, _access.Object, _roleAccess.Object)
             .Handle(new CreateWikiPageCommand(project.Id, "Architecture", "## Overview", actorId), default);
 
         result.IsSuccess.Should().BeTrue();
@@ -145,7 +156,7 @@ public class WikiHandlerTests
         _wiki.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), default))
             .ReturnsAsync((WikiPage?)null);
 
-        var result = await new UpdateWikiPageHandler(_wiki.Object, _access.Object)
+        var result = await new UpdateWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object)
             .Handle(new UpdateWikiPageCommand(Guid.NewGuid(), Guid.NewGuid(), "T", "C", Guid.NewGuid()), default);
 
         result.IsSuccess.Should().BeFalse();
@@ -160,7 +171,7 @@ public class WikiHandlerTests
         var originalTitle = page.Title;
         var originalContent = page.Content;
 
-        await new UpdateWikiPageHandler(_wiki.Object, _access.Object)
+        await new UpdateWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object)
             .Handle(new UpdateWikiPageCommand(page.ProjectId, page.Id, "New title", "New content", Guid.NewGuid()), default);
 
         _wiki.Verify(r => r.AddRevisionAsync(
@@ -174,7 +185,7 @@ public class WikiHandlerTests
         var page = AnyPage();
         _wiki.Setup(r => r.GetByIdAsync(page.Id, default)).ReturnsAsync(page);
 
-        var result = await new UpdateWikiPageHandler(_wiki.Object, _access.Object)
+        var result = await new UpdateWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object)
             .Handle(new UpdateWikiPageCommand(page.ProjectId, page.Id, "New title", "New content", Guid.NewGuid()), default);
 
         result.IsSuccess.Should().BeTrue();
@@ -429,7 +440,7 @@ public class WikiHandlerTests
             .Setup(a => a.CanAccessProjectAsync(page.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
-        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object)
+        var result = await new GetWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object)
             .Handle(new GetWikiPageQuery(page.ProjectId, page.Id, Guid.NewGuid(), "engineer"), default);
 
         result.IsSuccess.Should().BeTrue();
@@ -442,12 +453,12 @@ public class WikiHandlerTests
         _wiki.Setup(r => r.GetByIdAsync(page.Id, default)).ReturnsAsync(page);
         var member = Guid.NewGuid();
         _access
-            .Setup(a => a.CanAccessProjectAsync(page.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(page.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         _access
-            .Setup(a => a.CanAccessProjectAsync(page.ProjectId, member, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(page.ProjectId, member, It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        var handler = new GetWikiPageHandler(_wiki.Object, _access.Object);
+        var handler = new GetWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object);
 
         var outsider = await handler.Handle(new GetWikiPageQuery(page.ProjectId, page.Id, Guid.NewGuid(), "engineer"), default);
         var insider = await handler.Handle(new GetWikiPageQuery(page.ProjectId, page.Id, member, "engineer"), default);
@@ -464,7 +475,7 @@ public class WikiHandlerTests
     {
         var page = AnyPage();
         _wiki.Setup(r => r.GetByIdAsync(page.Id, default)).ReturnsAsync(page);
-        var handler = new UpdateWikiPageHandler(_wiki.Object, _access.Object);
+        var handler = new UpdateWikiPageHandler(_wiki.Object, _access.Object, _roleAccess.Object);
 
         await handler.Handle(new UpdateWikiPageCommand(page.ProjectId, page.Id, "T", "C", Guid.NewGuid(), "project_manager", true), default);
         page.RestrictedToMembers.Should().BeTrue();
@@ -478,8 +489,8 @@ public class WikiHandlerTests
 
     // ── Page type (category) ──────────────────────────────────────────────────
 
-    private CreateWikiPageHandler CreateHandler() => new(_wiki.Object, _projects.Object, _access.Object);
-    private UpdateWikiPageHandler UpdateHandler() => new(_wiki.Object, _access.Object);
+    private CreateWikiPageHandler CreateHandler() => new(_wiki.Object, _projects.Object, _access.Object, _roleAccess.Object);
+    private UpdateWikiPageHandler UpdateHandler() => new(_wiki.Object, _access.Object, _roleAccess.Object);
 
     [Fact]
     public async Task CreateWikiPage_with_no_type_is_General()
