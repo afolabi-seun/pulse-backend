@@ -7,6 +7,7 @@ using Pulse.Application.Overwork;
 using Pulse.Domain.Common;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 
@@ -29,6 +30,7 @@ public class SendToQaHandler : IRequestHandler<SendToQaCommand, ServiceResult<Ta
     private readonly INotificationDispatcher _notify;
     private readonly IAppSettings _settings;
     private readonly ICheckInRepository _checkIns;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public SendToQaHandler(
         ITaskRepository tasks,
@@ -40,7 +42,8 @@ public class SendToQaHandler : IRequestHandler<SendToQaCommand, ServiceResult<Ta
         OverworkThresholds thresholds,
         INotificationDispatcher notify,
         IAppSettings settings,
-        ICheckInRepository checkIns)
+        ICheckInRepository checkIns,
+        IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _engineers = engineers;
@@ -52,6 +55,7 @@ public class SendToQaHandler : IRequestHandler<SendToQaCommand, ServiceResult<Ta
         _notify = notify;
         _settings = settings;
         _checkIns = checkIns;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(SendToQaCommand cmd, CancellationToken ct)
@@ -60,8 +64,11 @@ public class SendToQaHandler : IRequestHandler<SendToQaCommand, ServiceResult<Ta
         if (task is null)
             return ServiceResult<TaskDto>.Fail("NOT_FOUND", $"Task '{cmd.TaskId}' not found.");
 
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
         if (task.AssigneeId != cmd.ActorId
-            && !await _access.CanAccessProjectAsync(task.ProjectId, cmd.ActorId, cmd.ActorRole, ct))
+            && !await _access.CanAccessProjectAsync(task.ProjectId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
 
         if (task.QaTaskId.HasValue)

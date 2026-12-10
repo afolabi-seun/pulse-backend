@@ -48,6 +48,9 @@ public class TaskHandlerTests
             .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _access
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _access
             .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _access
@@ -726,7 +729,7 @@ public class TaskHandlerTests
 
     private FlagBlockerHandler CreateFlagBlockerHandler() =>
         new(_tasks.Object, _audit.Object, _realtime.Object, _epics.Object, _access.Object,
-            _engineers.Object, _settings.Object, TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue));
+            _engineers.Object, _settings.Object, TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _roleAccess.Object);
 
     [Fact]
     public async Task FlagBlocker_returns_NOT_FOUND_when_task_missing()
@@ -748,7 +751,7 @@ public class TaskHandlerTests
         var task = ActiveTask(assigneeId);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, differentActor, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, differentActor, It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreateFlagBlockerHandler().Handle(
@@ -766,7 +769,7 @@ public class TaskHandlerTests
         var task = ActiveTask(assigneeId);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, pmoActorId, Roles.HeadOfPmo, It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, pmoActorId, Roles.HeadOfPmo, It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var result = await CreateFlagBlockerHandler().Handle(
@@ -800,7 +803,7 @@ public class TaskHandlerTests
         var task = ActiveTask(assignee.Id);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, flagger.Id, Roles.HeadOfPmo, It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, flagger.Id, Roles.HeadOfPmo, It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _engineers.Setup(e => e.GetByIdAsync(assignee.Id, default)).ReturnsAsync(assignee);
         _engineers.Setup(e => e.GetByIdAsync(flagger.Id, default)).ReturnsAsync(flagger);
@@ -909,7 +912,7 @@ public class TaskHandlerTests
     // ── ClearBlockerHandler ───────────────────────────────────────────────────
 
     private ClearBlockerHandler CreateClearBlockerHandler() =>
-        new(_tasks.Object, _audit.Object, _epics.Object, _access.Object);
+        new(_tasks.Object, _audit.Object, _epics.Object, _access.Object, _roleAccess.Object);
 
     [Fact]
     public async Task ClearBlocker_returns_NOT_FOUND_when_task_missing()
@@ -931,7 +934,7 @@ public class TaskHandlerTests
         task.FlagBlocker("reason", assignee);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreateClearBlockerHandler().Handle(
@@ -988,7 +991,7 @@ public class TaskHandlerTests
     // ── PauseTaskHandler ──────────────────────────────────────────────────────
 
     private PauseTaskHandler CreatePauseTaskHandler() =>
-        new(_tasks.Object, _audit.Object, _realtime.Object, _epics.Object, _access.Object);
+        new(_tasks.Object, _audit.Object, _realtime.Object, _epics.Object, _access.Object, _roleAccess.Object);
 
     [Fact]
     public async Task PauseTask_returns_NOT_FOUND_when_task_missing()
@@ -1010,7 +1013,7 @@ public class TaskHandlerTests
         var task = ActiveTask(assigneeId);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreatePauseTaskHandler().Handle(
@@ -1028,7 +1031,7 @@ public class TaskHandlerTests
         var task = ActiveTask(assigneeId);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, headId, Roles.HeadOfPmo, default))
+            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, headId, Roles.HeadOfPmo, It.IsAny<Scope?>(), default))
             .ReturnsAsync(true);
 
         var result = await CreatePauseTaskHandler().Handle(
@@ -1085,7 +1088,7 @@ public class TaskHandlerTests
     // ── ResumeTaskHandler ─────────────────────────────────────────────────────
 
     private ResumeTaskHandler CreateResumeTaskHandler() =>
-        new(_tasks.Object, _audit.Object, _realtime.Object, _epics.Object, _access.Object);
+        new(_tasks.Object, _audit.Object, _realtime.Object, _epics.Object, _access.Object, _roleAccess.Object);
 
     [Fact]
     public async Task ResumeTask_returns_NOT_FOUND_when_task_missing()
@@ -1107,7 +1110,7 @@ public class TaskHandlerTests
         task.Pause("note", assignee);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(task.ProjectId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreateResumeTaskHandler().Handle(
