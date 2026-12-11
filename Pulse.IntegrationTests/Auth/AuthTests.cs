@@ -32,10 +32,12 @@ public class AuthTests : IClassFixture<PulseWebApplicationFactory>
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<Application.Common.Interfaces.IPasswordHasher>();
+        var roleAssignments = scope.ServiceProvider.GetRequiredService<Application.Common.Interfaces.IRoleAssignmentSync>();
 
         var engineer = Engineer.Create("Test User", email, hasher.Hash("Str0ng!Pass12"), role, 20, 14);
         db.Engineers.Add(engineer);
         await db.SaveChangesAsync();
+        await roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, role, assignedById: null);
         return engineer;
     }
 

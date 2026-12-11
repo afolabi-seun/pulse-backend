@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Pulse.Api.Attributes;
+using Pulse.Application.Auth;
 using Pulse.Domain.Engineers;
 using Pulse.Infrastructure.Persistence;
 using Pulse.IntegrationTests.Infrastructure;
@@ -72,6 +73,32 @@ public class OperatorTests : IntegrationTestBase, IClassFixture<PulseWebApplicat
         admin.OrganizationId.Should().Be(orgId);
         admin.Role.Should().Be(Roles.HeadOfRnD);
         admin.PasswordResetToken.Should().NotBeNull("the Head activates their account from the emailed link");
+    }
+
+    [Fact]
+    public async Task Creating_an_organization_seeds_its_own_starter_roles_and_permission_grants()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var adminEmail = $"head_{suffix}@acme.test";
+
+        var response = await OperatorClient().PostAsJsonAsync("/api/v1/operator/organizations",
+            new { name = "Acme Corp", slug = $"acme-{suffix}", adminName = "Ada Head", adminEmail });
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var orgId = (await response.Content.ReadFromJsonAsync<JsonElement>(JsonOpts))
+            .GetProperty("data").GetProperty("organization").GetProperty("id").GetGuid();
+
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
+        var roles = await db.Roles.Include(r => r.Permissions).Where(r => r.OrganizationId == orgId).ToListAsync();
+
+        roles.Should().HaveCount(RoleCatalogSeed.Roles.Count, "a new org gets its own full copy of the starter roles");
+        roles.Should().OnlyContain(r => r.IsActive);
+        roles.Count(r => r.IsStarterRole).Should().Be(RoleCatalogSeed.Roles.Count(r => r.IsStarterRole),
+            "leadership/operating_executive are seeded too, but are not starter roles");
+        var teamLead = roles.Should().ContainSingle(r => r.Name == Roles.TeamLead).Subject;
+        teamLead.Permissions.Count.Should().Be(
+            RoleCatalogSeed.Roles.Single(r => r.Name == Roles.TeamLead).Grants.Count,
+            "the new org's team_lead role must carry every one of its seeded grants, not a subset");
     }
 
     [Fact]

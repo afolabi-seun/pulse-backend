@@ -1,5 +1,7 @@
+using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
+using Pulse.Domain.Permissions;
 using Pulse.Infrastructure.Persistence;
 using Pulse.IntegrationTests.Infrastructure;
 using FluentAssertions;
@@ -100,6 +102,42 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
     }
 
     [Fact]
+    public async Task Roles_and_departments_stay_inside_their_organization()
+    {
+        var world = await SeedAsync();
+        Guid roleId, departmentId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
+            var role = Pulse.Domain.RoleManagement.Role.Create("RLS check role", Organization.DefaultId);
+            role.Grant("roles.view", Scope.Organisation);
+            var department = Pulse.Domain.Departments.Department.Create("RLS check dept", Organization.DefaultId);
+            db.Roles.Add(role);
+            db.Departments.Add(department);
+            await db.SaveChangesAsync();
+            roleId = role.Id;
+            departmentId = department.Id;
+        }
+
+        var rows = new (string Table, string Where)[]
+        {
+            ("roles", $"id = '{roleId}'"),
+            ("role_permissions", $"role_id = '{roleId}'"),
+            ("departments", $"id = '{departmentId}'"),
+        };
+
+        foreach (var (table, where) in rows)
+        {
+            (await CountAsync(table, where, Roles.HeadOfPmo, world.OrgBUserId, world.OrgBId))
+                .Should().Be(0, $"org B's head of PMO must not see org A's {table} row");
+            (await CountAsync(table, where, Roles.HeadOfPmo, world.OrgAUserId, Organization.DefaultId))
+                .Should().Be(1, $"control: org A's head of PMO sees its own {table} row");
+            (await CountAsync(table, where, "service", null, null))
+                .Should().Be(1, $"background work (no org) still sees {table}");
+        }
+    }
+
+    [Fact]
     public async Task An_authenticated_caller_without_an_organization_sees_nothing()
     {
         var world = await SeedAsync();
@@ -195,6 +233,9 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
             project.Id, task.Id, comment.Id, sprint.Id, notification.Id);
     }
 
+    /// <summary>For an Engineer, also re-syncs its RoleAssignment to the target org's OWN copy of that
+    /// role — Role/RolePermissionGrant are per-organization, so a resolve made via IRoleAccessResolver
+    /// after the move would otherwise silently find nothing.</summary>
     private async Task MoveToOrganizationAsync(object entity, Guid organizationId)
     {
         using var scope = Factory.Services.CreateScope();
@@ -202,6 +243,12 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
         db.Attach(entity);
         db.Entry(entity).Property("OrganizationId").CurrentValue = organizationId;
         await db.SaveChangesAsync();
+
+        if (entity is Engineer engineer)
+        {
+            var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
+            await roleAssignments.EnsureAssignedAsync(engineer.Id, organizationId, engineer.Role, assignedById: null);
+        }
     }
 
     private Task<long> CountAsync(string table, string where, string role, Guid? userId, Guid? orgId) =>

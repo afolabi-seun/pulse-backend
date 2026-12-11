@@ -33,13 +33,16 @@ public class GetTimeEntrySummaryHandler : IRequestHandler<GetTimeEntrySummaryQue
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository _teams;
     private readonly IProjectRepository _projects;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public GetTimeEntrySummaryHandler(ITimeEntryRepository timeEntries, IEngineerRepository engineers, ITeamRepository teams, IProjectRepository projects)
+    public GetTimeEntrySummaryHandler(ITimeEntryRepository timeEntries, IEngineerRepository engineers, ITeamRepository teams,
+        IProjectRepository projects, IRoleAccessResolver roleAccess)
     {
         _timeEntries = timeEntries;
         _engineers = engineers;
         _teams = teams;
         _projects = projects;
+        _roleAccess = roleAccess;
     }
 
     private const int MaxRangeDays = 62;
@@ -63,7 +66,7 @@ public class GetTimeEntrySummaryHandler : IRequestHandler<GetTimeEntrySummaryQue
             weekEnd = weekStart.AddDays(6);
         }
 
-        var (allActive, scopedIds) = await TimeSummaryScope.ResolveAsync(request.CallerRole, request.CallerId, _engineers, _teams, ct);
+        var (allActive, scopedIds) = await TimeSummaryScope.ResolveAsync(request.CallerId, _roleAccess, _engineers, _teams, ct);
 
         var hoursByEngineer = await _timeEntries.GetHoursByEngineerInRangeAsync(weekStart, weekEnd, scopedIds.ToList(), ct);
         var dailyHoursByEngineer = await _timeEntries.GetDailyHoursByEngineerInRangeAsync(weekStart, weekEnd, scopedIds.ToList(), ct);

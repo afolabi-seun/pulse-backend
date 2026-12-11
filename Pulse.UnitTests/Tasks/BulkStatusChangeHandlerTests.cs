@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.CheckIns;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
 using Moq;
@@ -15,19 +16,23 @@ public class BulkStatusChangeHandlerTests
     private readonly Mock<IAuditLogRepository> _auditLog = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
     private readonly Mock<ICheckInRepository> _checkIns = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public BulkStatusChangeHandlerTests()
     {
         _access
-            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _checkIns
             .Setup(c => c.GetByDateAsync(It.IsAny<DateOnly>(), It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<CheckIn>());
     }
 
     private BulkStatusChangeHandler CreateHandler() =>
-        new(_tasks.Object, _auditLog.Object, _access.Object, _checkIns.Object);
+        new(_tasks.Object, _auditLog.Object, _access.Object, _checkIns.Object, _roleAccess.Object);
 
     private static PulseTask ActiveTask() =>
         PulseTask.Create("Task", 3, Guid.NewGuid(),

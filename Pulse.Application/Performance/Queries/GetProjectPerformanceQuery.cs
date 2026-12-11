@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Performance.Queries;
@@ -35,15 +36,17 @@ public class GetProjectPerformanceHandler : IRequestHandler<GetProjectPerformanc
     private readonly ITaskRepository _tasks;
     private readonly IEscalationEventRepository _escalationEvents;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetProjectPerformanceHandler(
         IProjectRepository projects, ITaskRepository tasks,
-        IEscalationEventRepository escalationEvents, IProjectAccessPolicy access)
+        IEscalationEventRepository escalationEvents, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _projects = projects;
         _tasks = tasks;
         _escalationEvents = escalationEvents;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<ProjectPerformanceDto>> Handle(GetProjectPerformanceQuery query, CancellationToken ct)
@@ -55,8 +58,14 @@ public class GetProjectPerformanceHandler : IRequestHandler<GetProjectPerformanc
         // Executive is read-only org-wide via its own explicit check rather than joining
         // ProjectAccessPolicy.GlobalRoles, since that set also gates writes elsewhere and
         // Executive must never inherit those (mirrors ListProjectsQuery).
-        if (query.ActorRole is not (Roles.Executive or Roles.HR) && !await _access.CanAccessProjectAsync(project.Id, query.ActorId, query.ActorRole, ct))
-            return ServiceResult<ProjectPerformanceDto>.Fail("FORBIDDEN", "You do not have access to this project.");
+        if (query.ActorRole is not (Roles.Executive or Roles.HR))
+        {
+            // RBAC port (RB-20): resolved "performance.view" permission+scope, not a role-name check.
+            var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+            var scope = resolved.TryGetValue("performance.view", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanAccessProjectAsync(project.Id, query.ActorId, query.ActorRole, scope, ct))
+                return ServiceResult<ProjectPerformanceDto>.Fail("FORBIDDEN", "You do not have access to this project.");
+        }
 
         var members = await _projects.ListMembersAsync(project.Id, ct);
 

@@ -2,6 +2,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Escalations.Queries;
 using Pulse.Application.Overwork;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
 using Moq;
@@ -14,6 +15,7 @@ public class GetEscalationsQueryTests
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IProjectRepository> _projects = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
     private readonly OverworkThresholds _thresholds = new();
 
     public GetEscalationsQueryTests()
@@ -22,9 +24,13 @@ public class GetEscalationsQueryTests
             .ReturnsAsync(new Dictionary<Guid, string>());
         _projects.Setup(r => r.GetCodesByIdsAsync(It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, string>());
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["escalations.view"] = Scope.Organisation });
     }
 
-    private GetEscalationsHandler CreateHandler() => new(_tasks.Object, _engineers.Object, _teams.Object, _thresholds, _projects.Object);
+    private GetEscalationsHandler CreateHandler() =>
+        new(_tasks.Object, _engineers.Object, _teams.Object, _thresholds, _projects.Object, _roleAccess.Object);
 
     private static PulseTask OverdueTask()
     {

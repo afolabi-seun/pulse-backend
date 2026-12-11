@@ -8,6 +8,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Epics;
 using Pulse.Application.Epics.Commands;
 using Pulse.Application.Epics.Queries;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -37,7 +38,7 @@ public class EpicsController : ControllerBase
 
     /// <summary>Creates a new epic in a project.</summary>
     [HttpPost]
-    [RequiresCapability(CapabilityRegistry.ProductManagerOrAbove)]
+    [RequiresPermission("epics.manage", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<EpicDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -62,7 +63,7 @@ public class EpicsController : ControllerBase
 
     /// <summary>Updates an epic — title, description, status, order, or sprint assignment.</summary>
     [HttpPatch("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.ProductManagerOrAbove)]
+    [RequiresPermission("epics.manage", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<EpicDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -75,7 +76,7 @@ public class EpicsController : ControllerBase
 
     /// <summary>Deletes an epic. Tasks under the epic lose their epic association but are not deleted.</summary>
     [HttpDelete("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.ProductManagerOrAbove)]
+    [RequiresPermission("epics.manage", Scope.Department)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]

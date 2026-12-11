@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Pulse.Application.Auth;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
+using Pulse.Domain.RoleManagement;
 using Pulse.Infrastructure.Persistence;
 using Pulse.IntegrationTests.Infrastructure;
 using FluentAssertions;
@@ -147,6 +149,19 @@ public class OrganizationIsolationTests : IntegrationTestBase, IClassFixture<Pul
             var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
             var orgB = Organization.Create("Org B", $"org-b-{suffix}");
             db.Organizations.Add(orgB);
+
+            // RB-20 cutover means a moved engineer's RequiresPermission-gated access now depends on
+            // org B having its OWN Role/RolePermissionGrant rows (per-organization, RBAC Phase 1) —
+            // this bare Organization.Create skips CreateOrganizationHandler's starter-role
+            // provisioning entirely, so replicate it here (same RoleCatalogSeed loop).
+            foreach (var roleSeed in RoleCatalogSeed.Roles)
+            {
+                var roleRow = Role.Create(roleSeed.Name, orgB.Id, roleSeed.Description, roleSeed.IsStarterRole, roleSeed.AssignableByDepartmentHeads);
+                foreach (var grant in roleSeed.Grants)
+                    roleRow.Grant(grant.PermissionKey, grant.Scope);
+                db.Roles.Add(roleRow);
+            }
+
             await db.SaveChangesAsync();
             orgBId = orgB.Id;
         }
@@ -176,15 +191,22 @@ public class OrganizationIsolationTests : IntegrationTestBase, IClassFixture<Pul
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
         var engineer = Engineer.Create(name, email, hasher.Hash("Str0ng!Pass12"), Roles.Engineer, 20, 14);
         engineer.AssignToTeam(teamId);
         db.Engineers.Add(engineer);
         await db.SaveChangesAsync();
+        await roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, Roles.Engineer, assignedById: null);
         return engineer;
     }
 
     /// <summary>OrganizationId has a private setter until Phase 2, so seeding moves rows through EF's
-    /// change tracker.</summary>
+    /// change tracker. For an Engineer, this also re-syncs its RoleAssignment to the target org's OWN
+    /// copy of that role — Role/RolePermissionGrant are per-organization (RBAC port, Phase 1), so an
+    /// assignment made before the move still points at the role row in the ORIGINAL org, and an
+    /// org-scoped permission resolve (IRoleAccessResolver) would silently find nothing there once the
+    /// engineer itself has moved. Without this, any RequiresPermission-gated endpoint 403s for a moved
+    /// engineer even though its role-based CapabilityRegistry gates never noticed.</summary>
     private async Task MoveToOrganizationAsync(object entity, Guid organizationId)
     {
         using var scope = Factory.Services.CreateScope();
@@ -192,5 +214,11 @@ public class OrganizationIsolationTests : IntegrationTestBase, IClassFixture<Pul
         db.Attach(entity);
         db.Entry(entity).Property("OrganizationId").CurrentValue = organizationId;
         await db.SaveChangesAsync();
+
+        if (entity is Engineer engineer)
+        {
+            var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
+            await roleAssignments.EnsureAssignedAsync(engineer.Id, organizationId, engineer.Role, assignedById: null);
+        }
     }
 }

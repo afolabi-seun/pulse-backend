@@ -28,13 +28,16 @@ public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResul
     private readonly ITeamRepository _teams;
     private readonly IAuditLogRepository _audit;
     private readonly IRealtimeNotifier _realtime;
+    private readonly IRoleAssignmentSync _roleAssignments;
 
-    public UpdateUserHandler(IEngineerRepository engineers, ITeamRepository teams, IAuditLogRepository audit, IRealtimeNotifier realtime)
+    public UpdateUserHandler(IEngineerRepository engineers, ITeamRepository teams, IAuditLogRepository audit,
+        IRealtimeNotifier realtime, IRoleAssignmentSync roleAssignments)
     {
         _engineers = engineers;
         _teams = teams;
         _audit = audit;
         _realtime = realtime;
+        _roleAssignments = roleAssignments;
     }
 
     public async Task<ServiceResult<UserDto>> Handle(UpdateUserCommand cmd, CancellationToken ct)
@@ -111,10 +114,14 @@ public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResul
 
         await _engineers.SaveChangesAsync(ct);
 
-        // Fire after the save commits — an already-connected client re-fetches GET /auth/me on
-        // this event, so it should only fire once the new role is actually persisted.
         if (roleChanged)
+        {
+            await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, cmd.Role!, cmd.ActorId, ct);
+
+            // Fire after the save commits — an already-connected client re-fetches GET /auth/me on
+            // this event, so it should only fire once the new role is actually persisted.
             await _realtime.SendRoleChangedAsync(cmd.UserId, ct);
+        }
 
         return ServiceResult<UserDto>.Ok(UserDto.From(engineer));
     }

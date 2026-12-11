@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Common;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 
@@ -36,6 +37,7 @@ public class ImportTasksHandler : IRequestHandler<ImportTasksCommand, ServiceRes
     private readonly IEpicRepository _epics;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public ImportTasksHandler(
         ITaskRepository tasks,
@@ -43,7 +45,8 @@ public class ImportTasksHandler : IRequestHandler<ImportTasksCommand, ServiceRes
         IEngineerRepository engineers,
         IEpicRepository epics,
         IAuditLogRepository audit,
-        IProjectAccessPolicy access)
+        IProjectAccessPolicy access,
+        IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _projects = projects;
@@ -51,6 +54,7 @@ public class ImportTasksHandler : IRequestHandler<ImportTasksCommand, ServiceRes
         _epics = epics;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<ImportResult>> Handle(ImportTasksCommand cmd, CancellationToken ct)
@@ -60,6 +64,11 @@ public class ImportTasksHandler : IRequestHandler<ImportTasksCommand, ServiceRes
 
         if (cmd.Rows.Count > 500)
             return ServiceResult<ImportResult>.Fail("BUSINESS_RULE_VIOLATION", "Cannot import more than 500 tasks at once.");
+
+        // RBAC port (RB-20): resolved "tasks.create" permission+scope, not a role-name check —
+        // resolved once, since the actor doesn't change row to row.
+        var resolvedAccess = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolvedAccess.TryGetValue("tasks.create", out var grantedScope) ? grantedScope : (Scope?)null;
 
         var projectList = await _projects.ListActiveAsync(ct);
         var projectMap = projectList.ToDictionary(p => p.Name, p => p.Id, StringComparer.OrdinalIgnoreCase);
@@ -202,7 +211,7 @@ public class ImportTasksHandler : IRequestHandler<ImportTasksCommand, ServiceRes
             PulseTask task;
             try
             {
-                var built = await TaskCreationPolicy.ValidateAndBuildAsync(input, _projects, _access, ct);
+                var built = await TaskCreationPolicy.ValidateAndBuildAsync(input, _projects, _access, scope, ct);
                 if (!built.IsSuccess)
                 {
                     failures.Add(new ImportRowFailure(rowNum, built.ErrorMessage!));

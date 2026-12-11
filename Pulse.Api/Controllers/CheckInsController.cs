@@ -9,6 +9,7 @@ using Pulse.Application.CheckIns;
 using Pulse.Application.CheckIns.Commands;
 using Pulse.Application.CheckIns.Queries;
 using Pulse.Application.Common;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -56,6 +57,7 @@ public class CheckInsController : ControllerBase
     /// Date defaults to today if omitted.
     /// </remarks>
     [HttpPost]
+    [RequiresPermission("checkins.submit", Scope.Own)]
     [ProducesResponseType(typeof(ApiResponse<CheckInDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]

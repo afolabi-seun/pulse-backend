@@ -9,6 +9,7 @@ using Pulse.Application.Projects;
 using Pulse.Application.Projects.Commands;
 using Pulse.Application.Projects.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
@@ -42,7 +43,7 @@ public class ProjectsController : ControllerBase
     /// ListProjectsHandler); team leads get it here too so they can filter their own tasks by
     /// project without also being handed the full Projects management page.</remarks>
     [HttpGet]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("projects.list", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ProjectDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -76,7 +77,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Updates a project's name, description, or owner team (any PM+). Archiving requires PMO.</summary>
     [HttpPatch("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("projects.edit", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<ProjectDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -144,7 +145,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Permanently deletes a project. Rejected if the project has any tasks. PMO or Head of Product.</summary>
     [HttpDelete("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.ProjectDeleterOrAbove)]
+    [RequiresPermission("projects.delete", Scope.Organisation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -198,7 +199,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Returns all projects the caller is currently following, with live task summaries.</summary>
     [HttpGet("followed")]
-    [RequiresCapability(CapabilityRegistry.ProjectFollow)]
+    [RequiresPermission("projects.follow", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<FollowedProjectDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -207,7 +208,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Follows a project. Notifies the project's team leads. Idempotent.</summary>
     [HttpPost("{id:guid}/follow")]
-    [RequiresCapability(CapabilityRegistry.ProjectFollow)]
+    [RequiresPermission("projects.follow", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -217,7 +218,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Unfollows a project. Idempotent.</summary>
     [HttpDelete("{id:guid}/follow")]
-    [RequiresCapability(CapabilityRegistry.ProjectFollow)]
+    [RequiresPermission("projects.follow", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]

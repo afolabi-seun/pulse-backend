@@ -9,6 +9,7 @@ using Pulse.Application.Users;
 using Pulse.Application.Users.Commands;
 using Pulse.Application.Users.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -22,8 +23,13 @@ namespace Pulse.Api.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public UsersController(IMediator mediator) => _mediator = mediator;
+    public UsersController(IMediator mediator, IRoleAccessResolver roleAccess)
+    {
+        _mediator = mediator;
+        _roleAccess = roleAccess;
+    }
 
     public record CreateUserRequest(string Name, string Email, string Role, int BaselinePoints, int BaselineCycleDays, Guid? TeamId, bool IsQa = false, string? Discipline = null);
     public record UpdateUserRequest(string? Role, bool? IsActive, bool? UnlockAccount, Guid? TeamId, bool? IsQa = null, string? Discipline = null);
@@ -56,7 +62,7 @@ public class UsersController : ControllerBase
     /// password via the activation link (valid 24 hours) before they can log in.
     /// </remarks>
     [HttpPost]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("users.manage", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
@@ -65,9 +71,11 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
     {
         var callerRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        var isPmo = Roles.UserManagementGlobalRoles.Contains(callerRole);
+        var (isOrgWide, problem) = await UserManagementScope.ResolveAsync(GetActorId(), _roleAccess, HttpContext.RequestAborted);
+        if (problem is not null)
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure(problem.Code, problem.Message));
 
-        if (!isPmo)
+        if (isOrgWide != true)
         {
             var allowed = Roles.CreatableByDeptHead(callerRole);
             if (!allowed.Contains(request.Role))
@@ -92,7 +100,7 @@ public class UsersController : ControllerBase
     /// <summary>Checks which of the given emails already have an account. For vetting a batch of
     /// candidate invitees without needing direct database access.</summary>
     [HttpPost("check-emails")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("users.manage", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<EmailExistsDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -116,7 +124,7 @@ public class UsersController : ControllerBase
     /// can only assign roles within their own department.
     /// </remarks>
     [HttpPatch("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("users.manage", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -128,8 +136,11 @@ public class UsersController : ControllerBase
         if (request.Role is not null)
         {
             var callerRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-            var isPmo = Roles.UserManagementGlobalRoles.Contains(callerRole);
-            if (!isPmo)
+            var (isOrgWide, problem) = await UserManagementScope.ResolveAsync(GetActorId(), _roleAccess, HttpContext.RequestAborted);
+            if (problem is not null)
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure(problem.Code, problem.Message));
+
+            if (isOrgWide != true)
             {
                 var allowed = Roles.CreatableByDeptHead(callerRole);
                 if (!allowed.Contains(request.Role))
@@ -148,7 +159,7 @@ public class UsersController : ControllerBase
 
     /// <summary>Resends the account activation email to a user with a fresh link.</summary>
     [HttpPost("{id:guid}/resend-invite")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("users.manage", Scope.Department)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status422UnprocessableEntity)]
@@ -167,7 +178,7 @@ public class UsersController : ControllerBase
     /// within their own department.
     /// </remarks>
     [HttpDelete("{id:guid}")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("users.manage", Scope.Department)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status422UnprocessableEntity)]
@@ -176,9 +187,11 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> DeleteUser(Guid id)
     {
         var callerRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        var isPmo = Roles.UserManagementGlobalRoles.Contains(callerRole);
+        var (isOrgWide, problem) = await UserManagementScope.ResolveAsync(GetActorId(), _roleAccess, HttpContext.RequestAborted);
+        if (problem is not null)
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure(problem.Code, problem.Message));
 
-        if (!isPmo)
+        if (isOrgWide != true)
         {
             var target = (await _mediator.Send(new GetUserQuery(id))).Data;
             if (target is null)

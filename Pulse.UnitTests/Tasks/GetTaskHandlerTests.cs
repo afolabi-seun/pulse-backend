@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.Teams;
 using FluentAssertions;
@@ -17,6 +18,7 @@ public class GetTaskHandlerTests
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<ISubtaskRepository> _subtasks = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public GetTaskHandlerTests()
     {
@@ -24,15 +26,18 @@ public class GetTaskHandlerTests
             .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _access
-            .Setup(a => a.CanViewTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanViewTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _subtasks
             .Setup(s => s.GetByTaskIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Subtask>());
     }
 
     private GetTaskHandler CreateHandler() =>
-        new(_tasks.Object, _projects.Object, _engineers.Object, _teams.Object, _subtasks.Object, _access.Object);
+        new(_tasks.Object, _projects.Object, _engineers.Object, _teams.Object, _subtasks.Object, _access.Object, _roleAccess.Object);
 
     private (PulseTask Parent, PulseTask Qa) InQaPair(Guid? qaAssigneeId)
     {

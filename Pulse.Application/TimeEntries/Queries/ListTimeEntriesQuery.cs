@@ -2,6 +2,7 @@ using System.Text;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.TimeEntries.Queries;
@@ -22,14 +23,17 @@ public class ListTimeEntriesHandler : IRequestHandler<ListTimeEntriesQuery, Serv
     private readonly ITeamRepository _teams;
     private readonly ITaskRepository _tasks;
     private readonly IProjectRepository _projects;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public ListTimeEntriesHandler(ITimeEntryRepository timeEntries, IEngineerRepository engineers, ITeamRepository teams, ITaskRepository tasks, IProjectRepository projects)
+    public ListTimeEntriesHandler(ITimeEntryRepository timeEntries, IEngineerRepository engineers, ITeamRepository teams,
+        ITaskRepository tasks, IProjectRepository projects, IRoleAccessResolver roleAccess)
     {
         _projects = projects;
         _timeEntries = timeEntries;
         _engineers = engineers;
         _teams = teams;
         _tasks = tasks;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<PagedResultDto<TimeEntryDto>>> Handle(ListTimeEntriesQuery query, CancellationToken ct)
@@ -39,7 +43,10 @@ public class ListTimeEntriesHandler : IRequestHandler<ListTimeEntriesQuery, Serv
             ? query.ActorId
             : query.EngineerId ?? query.ActorId;
 
-        if (!await TimeEntryVisibility.CanViewAsync(query.ActorId, query.ActorRole, targetEngineerId, _engineers, _teams, ct))
+        // RBAC port (RB-20): resolved "time.view" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+        var scope = resolved.TryGetValue("time.view", out var granted) ? granted : (Scope?)null;
+        if (!await TimeEntryVisibility.CanViewAsync(query.ActorId, targetEngineerId, scope, _engineers, _teams, ct))
             return ServiceResult<PagedResultDto<TimeEntryDto>>.Fail("FORBIDDEN", "You do not have access to this engineer's time entries.");
 
         if (query.From.HasValue && query.To.HasValue)

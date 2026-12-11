@@ -1,6 +1,7 @@
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.TimeEntries.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Teams;
 using FluentAssertions;
 using Moq;
@@ -13,6 +14,7 @@ public class GetTimeEntrySummaryQueryTests
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IProjectRepository> _projects = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public GetTimeEntrySummaryQueryTests()
     {
@@ -26,7 +28,14 @@ public class GetTimeEntrySummaryQueryTests
             .ReturnsAsync(new Dictionary<Guid, string>());
     }
 
-    private GetTimeEntrySummaryHandler CreateHandler() => new(_timeEntries.Object, _engineers.Object, _teams.Object, _projects.Object);
+    private GetTimeEntrySummaryHandler CreateHandler() => new(_timeEntries.Object, _engineers.Object, _teams.Object, _projects.Object, _roleAccess.Object);
+
+    /// <summary>Stubs the resolver so time.view resolves to the given scope for this caller — the
+    /// test's stand-in for "this caller's real role resolves to this scope," now that
+    /// TimeSummaryScope reads a resolved permission instead of a bare role string.</summary>
+    private void ResolveTimeViewAs(Guid callerId, Scope scope) =>
+        _roleAccess.Setup(r => r.ResolveAsync(callerId, default))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["time.view"] = scope });
 
     [Fact]
     public async Task Team_lead_only_sees_engineers_on_their_own_team()
@@ -46,6 +55,7 @@ public class GetTimeEntrySummaryQueryTests
                 It.Is<IReadOnlyList<Guid>>(ids => ids.Count == 2 && ids.Contains(lead.Id) && ids.Contains(teammate.Id)),
                 default))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [lead.Id] = 3, [teammate.Id] = 5 });
+        ResolveTimeViewAs(lead.Id, Scope.Team);
 
         var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.TeamLead, lead.Id), default);
 
@@ -66,8 +76,10 @@ public class GetTimeEntrySummaryQueryTests
                 It.IsAny<DateOnly>(), It.IsAny<DateOnly>(),
                 It.Is<IReadOnlyList<Guid>>(ids => ids.Count == 2), default))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [e1.Id] = 1, [e2.Id] = 2 });
+        var callerId = Guid.NewGuid();
+        ResolveTimeViewAs(callerId, Scope.Organisation);
 
-        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.HeadOfPmo, Guid.NewGuid()), default);
+        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.HeadOfPmo, callerId), default);
 
         result.IsSuccess.Should().BeTrue();
         result.Data!.Engineers.Should().HaveCount(2);
@@ -85,8 +97,10 @@ public class GetTimeEntrySummaryQueryTests
                 It.IsAny<DateOnly>(), It.IsAny<DateOnly>(),
                 It.Is<IReadOnlyList<Guid>>(ids => ids.Count == 2), default))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [e1.Id] = 4, [e2.Id] = 6 });
+        var callerId = Guid.NewGuid();
+        ResolveTimeViewAs(callerId, Scope.Organisation);
 
-        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.Executive, Guid.NewGuid()), default);
+        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.Executive, callerId), default);
 
         result.IsSuccess.Should().BeTrue();
         result.Data!.Engineers.Should().HaveCount(2);
@@ -118,6 +132,7 @@ public class GetTimeEntrySummaryQueryTests
                 It.Is<IReadOnlyList<Guid>>(ids => ids.Count == 2 && ids.Contains(head.Id) && ids.Contains(inDept.Id)),
                 default))
             .ReturnsAsync(new Dictionary<Guid, decimal>());
+        ResolveTimeViewAs(head.Id, Scope.Department);
 
         var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.HeadOfRnD, head.Id), default);
 
@@ -140,8 +155,10 @@ public class GetTimeEntrySummaryQueryTests
         _timeEntries.Setup(r => r.GetDailyHoursByEngineerInRangeAsync(
                 monday, monday.AddDays(6), It.IsAny<IReadOnlyList<Guid>>(), default))
             .ReturnsAsync(new Dictionary<(Guid, DateOnly), decimal> { [(e1.Id, wednesday)] = 4 });
+        var callerId = Guid.NewGuid();
+        ResolveTimeViewAs(callerId, Scope.Organisation);
 
-        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(monday, Roles.Executive, Guid.NewGuid()), default);
+        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(monday, Roles.Executive, callerId), default);
 
         result.IsSuccess.Should().BeTrue();
         var daily = result.Data!.Engineers.Single().DailyHours;
@@ -167,8 +184,10 @@ public class GetTimeEntrySummaryQueryTests
         _timeEntries.Setup(r => r.GetHoursByEngineerInRangeAsync(
                 It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<IReadOnlyList<Guid>>(), default))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [engineer.Id] = 5 });
+        var callerId = Guid.NewGuid();
+        ResolveTimeViewAs(callerId, Scope.Organisation);
 
-        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.Executive, Guid.NewGuid()), default);
+        var result = await CreateHandler().Handle(new GetTimeEntrySummaryQuery(null, Roles.Executive, callerId), default);
 
         result.IsSuccess.Should().BeTrue();
         result.Data!.Engineers.Select(e => e.EngineerId).Should().BeEquivalentTo(new[] { engineer.Id, accountant.Id });
@@ -186,9 +205,11 @@ public class GetTimeEntrySummaryQueryTests
             .ReturnsAsync(new Dictionary<Guid, decimal> { [e1.Id] = 7 });
         _timeEntries.Setup(r => r.GetDailyHoursByEngineerInRangeAsync(from, to, It.IsAny<IReadOnlyList<Guid>>(), default))
             .ReturnsAsync(new Dictionary<(Guid, DateOnly), decimal>());
+        var callerId = Guid.NewGuid();
+        ResolveTimeViewAs(callerId, Scope.Organisation);
 
         var result = await CreateHandler().Handle(
-            new GetTimeEntrySummaryQuery(WeekOf: null, Roles.Executive, Guid.NewGuid(), From: from, To: to), default);
+            new GetTimeEntrySummaryQuery(WeekOf: null, Roles.Executive, callerId, From: from, To: to), default);
 
         result.IsSuccess.Should().BeTrue();
         result.Data!.WeekOf.Should().Be(from.ToString("yyyy-MM-dd"));

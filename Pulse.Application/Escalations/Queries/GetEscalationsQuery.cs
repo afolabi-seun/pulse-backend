@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Escalations.Queries;
@@ -15,14 +16,17 @@ public class GetEscalationsHandler : IRequestHandler<GetEscalationsQuery, Servic
     private readonly ITeamRepository _teams;
     private readonly OverworkThresholds _thresholds;
     private readonly IProjectRepository _projects;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public GetEscalationsHandler(ITaskRepository tasks, IEngineerRepository engineers, ITeamRepository teams, OverworkThresholds thresholds, IProjectRepository projects)
+    public GetEscalationsHandler(ITaskRepository tasks, IEngineerRepository engineers, ITeamRepository teams,
+        OverworkThresholds thresholds, IProjectRepository projects, IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _engineers = engineers;
         _teams = teams;
         _thresholds = thresholds;
         _projects = projects;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<IReadOnlyList<EscalationDto>>> Handle(GetEscalationsQuery query, CancellationToken ct)
@@ -34,11 +38,18 @@ public class GetEscalationsHandler : IRequestHandler<GetEscalationsQuery, Servic
         // assignee yet (Backlog) — matches the exclusion already applied to EscalationScanner.
         candidates = candidates.Where(t => t.Status is not (Domain.Tasks.TaskStatus.InQa or Domain.Tasks.TaskStatus.Paused or Domain.Tasks.TaskStatus.Backlog));
 
-        // Non-PMO/PM heads see only escalations for their own department's engineers. Executive
-        // has no department of their own, so — like PMO/PM/Product — always gets everything.
-        var deptEngineerIds = query.ActorRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct or Roles.Executive or Roles.HR
-            ? null
-            : await DepartmentScope.EngineerIdsAsync(query.ActorId, _engineers, _teams, ct);
+        // RBAC port (RB-20): resolved "escalations.view" permission+scope, not a role-name check.
+        // Organisation sees everything; Team (TeamLead, via led team) and Department (ProductManager
+        // and the five remaining heads) are filtered to just those engineers' escalations.
+        var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+        var scope = resolved.TryGetValue("escalations.view", out var granted) ? granted : (Scope?)null;
+        HashSet<Guid>? deptEngineerIds = scope switch
+        {
+            Scope.Organisation => null,
+            Scope.Team => await DepartmentScope.TeamEngineerIdsAsync(query.ActorId, _engineers, _teams, ct),
+            Scope.Department => await DepartmentScope.EngineerIdsAsync(query.ActorId, _engineers, _teams, ct),
+            _ => new HashSet<Guid>(),
+        };
         if (deptEngineerIds is not null)
             candidates = candidates.Where(t => t.AssigneeId.HasValue && deptEngineerIds.Contains(t.AssigneeId.Value));
 

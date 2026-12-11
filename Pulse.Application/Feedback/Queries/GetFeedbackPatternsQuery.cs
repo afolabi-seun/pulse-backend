@@ -16,20 +16,22 @@ public class GetFeedbackPatternsHandler : IRequestHandler<GetFeedbackPatternsQue
     private readonly IAuditLogRepository _auditLog;
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository _teams;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetFeedbackPatternsHandler(IFeedbackRepository feedback, IAuditLogRepository auditLog,
-        IEngineerRepository engineers, ITeamRepository teams)
+        IEngineerRepository engineers, ITeamRepository teams, IRoleAccessResolver roleAccess)
     {
         _feedback = feedback;
         _auditLog = auditLog;
         _engineers = engineers;
         _teams = teams;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<FeedbackPatternsDto>> Handle(GetFeedbackPatternsQuery query, CancellationToken ct)
     {
         // Same people as the entries tab: a department head sees their own department, PMO/HR everyone.
-        var dept = await FeedbackScope.ResolveDepartmentAsync(query.ActorRole, query.ActorId, _engineers, _teams, ct);
+        var dept = await FeedbackScope.ResolveDepartmentAsync(query.ActorId, _roleAccess, _engineers, _teams, ct);
 
         var summaries = dept is not null
             ? await _feedback.GetWeekSummariesByDepartmentAsync(dept, ct)

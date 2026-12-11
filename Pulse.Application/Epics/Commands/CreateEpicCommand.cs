@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Epics;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Epics.Commands;
@@ -21,13 +22,16 @@ public class CreateEpicHandler : IRequestHandler<CreateEpicCommand, ServiceResul
     private readonly IProjectRepository _projects;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public CreateEpicHandler(IEpicRepository epics, IProjectRepository projects, IAuditLogRepository audit, IProjectAccessPolicy access)
+    public CreateEpicHandler(IEpicRepository epics, IProjectRepository projects, IAuditLogRepository audit,
+        IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _epics = epics;
         _projects = projects;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<EpicDto>> Handle(CreateEpicCommand cmd, CancellationToken ct)
@@ -38,7 +42,9 @@ public class CreateEpicHandler : IRequestHandler<CreateEpicCommand, ServiceResul
         if (project.Status == Domain.Projects.ProjectStatus.Paused)
             return ServiceResult<EpicDto>.Fail("BUSINESS_RULE_VIOLATION", "This project is paused — cannot add epics to it.");
 
-        if (!await _access.CanAccessProjectAsync(cmd.ProjectId, cmd.ActorId, cmd.ActorRole, ct))
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("epics.manage", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessProjectAsync(cmd.ProjectId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<EpicDto>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         var epic = Epic.Create(cmd.Title.Trim(), cmd.ProjectId, DescriptionSanitizer.Sanitize(cmd.Description?.Trim()), cmd.Order);

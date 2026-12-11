@@ -1,8 +1,10 @@
+using Pulse.Application.Auth;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Users;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
+using Pulse.Domain.RoleManagement;
 using MediatR;
 
 namespace Pulse.Application.Organizations.Commands;
@@ -27,17 +29,22 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
 
     private readonly IOrganizationRepository _organizations;
     private readonly IEngineerRepository _engineers;
+    private readonly IRoleRepository _roles;
+    private readonly IRoleAssignmentSync _roleAssignments;
     private readonly IPasswordHasher _hasher;
     private readonly IJwtService _jwt;
     private readonly IAppSettings _settings;
     private readonly IEmailQueue _emailQueue;
     private readonly IAuditLogRepository _audit;
 
-    public CreateOrganizationHandler(IOrganizationRepository organizations, IEngineerRepository engineers,
-        IPasswordHasher hasher, IJwtService jwt, IAppSettings settings, IEmailQueue emailQueue, IAuditLogRepository audit)
+    public CreateOrganizationHandler(IOrganizationRepository organizations, IEngineerRepository engineers, IRoleRepository roles,
+        IRoleAssignmentSync roleAssignments, IPasswordHasher hasher, IJwtService jwt, IAppSettings settings,
+        IEmailQueue emailQueue, IAuditLogRepository audit)
     {
         _organizations = organizations;
         _engineers = engineers;
+        _roles = roles;
+        _roleAssignments = roleAssignments;
         _hasher = hasher;
         _jwt = jwt;
         _settings = settings;
@@ -70,15 +77,28 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
         var rawToken = ActivationInvite.IssueToken(admin, _jwt, _settings);
         await _engineers.AddAsync(admin, ct);
 
+        // This org's own independently editable copy of the starter roles (RoleCatalogSeed) — not a
+        // shared global table, so one org customizing a role's grants never affects any other org.
+        foreach (var roleSeed in RoleCatalogSeed.Roles)
+        {
+            var role = Role.Create(roleSeed.Name, organization.Id, roleSeed.Description,
+                roleSeed.IsStarterRole, roleSeed.AssignableByDepartmentHeads);
+            foreach (var grant in roleSeed.Grants)
+                role.Grant(grant.PermissionKey, grant.Scope);
+            await _roles.AddAsync(role, ct);
+        }
+
         try
         {
-            // One SaveChanges for both rows: an organization is never left without its first Head.
+            // One SaveChanges for all of it: an organization is never left without its first Head or
+            // its starter roles.
             await _engineers.SaveChangesAsync(ct);
         }
         catch (DuplicateEmailException)
         {
             return ServiceResult<CreatedOrganizationDto>.Fail("CONFLICT", $"An account with email '{adminEmail}' already exists.");
         }
+        await _roleAssignments.EnsureAssignedAsync(admin.Id, organization.Id, admin.Role, assignedById: null, ct);
 
         ActivationInvite.Send(_emailQueue, _settings, admin.Name, admin.Email, rawToken, organization.Name);
         await _audit.LogAsync("ORGANIZATION_CREATED", admin.Id, cmd.IpAddress,

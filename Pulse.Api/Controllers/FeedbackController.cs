@@ -8,6 +8,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Feedback;
 using Pulse.Application.Feedback.Commands;
 using Pulse.Application.Feedback.Queries;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -45,7 +46,7 @@ public class FeedbackController : ControllerBase
     /// <summary>Returns all feedback entries. Any department head, plus HR (org-wide, anonymous —
     /// see ListFeedbackHandler). Every read is audit-logged.</summary>
     [HttpGet]
-    [RequiresCapability(CapabilityRegistry.AnyHead, CapabilityRegistry.HrRead)]
+    [RequiresPermission("feedback.read", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<FeedbackDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -56,7 +57,7 @@ public class FeedbackController : ControllerBase
     /// department, everyone for PMO/HR). A week is shown only when ≥ 3 distinct people gave feedback; the rest are
     /// counted, not shown.</summary>
     [HttpGet("patterns")]
-    [RequiresCapability(CapabilityRegistry.AnyHead, CapabilityRegistry.HrRead)]
+    [RequiresPermission("feedback.read", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<FeedbackPatternsDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]

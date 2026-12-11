@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.Teams;
 using FluentAssertions;
@@ -19,18 +20,22 @@ public class ReturnTaskToBacklogHandlerTests
     private readonly Mock<IProjectAccessPolicy> _access = new();
     private readonly Mock<INotificationRepository> _notifications = new();
     private readonly Mock<IRealtimeNotifier> _realtime = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public ReturnTaskToBacklogHandlerTests()
     {
         _access
-            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _teams.Setup(t => t.ListAllAsync(default)).ReturnsAsync(Array.Empty<Team>());
     }
 
     private ReturnTaskToBacklogHandler CreateHandler() =>
         new(_tasks.Object, _engineers.Object, _teams.Object, _audit.Object, _access.Object,
-            TestNotifications.Dispatcher(_notifications, _realtime));
+            TestNotifications.Dispatcher(_notifications, _realtime), _roleAccess.Object);
 
     private static PulseTask ActiveTask(Guid assigneeId)
     {
@@ -57,7 +62,7 @@ public class ReturnTaskToBacklogHandlerTests
         var task = ActiveTask(Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreateHandler().Handle(

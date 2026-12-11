@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
@@ -28,7 +29,7 @@ public class TaskCreationPolicyTests
         project.Archive();
         _projects.Setup(p => p.GetByIdAsync(_projectId, default)).ReturnsAsync(project);
 
-        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, default);
+        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, null, default);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("NOT_FOUND");
@@ -41,7 +42,7 @@ public class TaskCreationPolicyTests
         project.Pause();
         _projects.Setup(p => p.GetByIdAsync(_projectId, default)).ReturnsAsync(project);
 
-        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, default);
+        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, null, default);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("BUSINESS_RULE_VIOLATION");
@@ -53,9 +54,9 @@ public class TaskCreationPolicyTests
     {
         var project = Project.Create("Proj");
         _projects.Setup(p => p.GetByIdAsync(_projectId, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, default)).ReturnsAsync(false);
+        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, (Scope?)null, default)).ReturnsAsync(false);
 
-        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, default);
+        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, null, default);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("FORBIDDEN");
@@ -66,9 +67,9 @@ public class TaskCreationPolicyTests
     {
         var project = Project.Create("Proj");
         _projects.Setup(p => p.GetByIdAsync(_projectId, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, (Scope?)null, default)).ReturnsAsync(true);
 
-        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(priority: 2), _projects.Object, _access.Object, default);
+        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(priority: 2), _projects.Object, _access.Object, null, default);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("BUSINESS_RULE_VIOLATION");
@@ -80,9 +81,9 @@ public class TaskCreationPolicyTests
     {
         var project = Project.Create("Proj");
         _projects.Setup(p => p.GetByIdAsync(_projectId, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, (Scope?)null, default)).ReturnsAsync(true);
 
-        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, default);
+        var result = await TaskCreationPolicy.ValidateAndBuildAsync(Input(), _projects.Object, _access.Object, null, default);
 
         result.IsSuccess.Should().BeTrue();
         result.Data!.Status.Should().Be(Pulse.Domain.Tasks.TaskStatus.Backlog);
@@ -93,11 +94,11 @@ public class TaskCreationPolicyTests
     {
         var project = Project.Create("Proj");
         _projects.Setup(p => p.GetByIdAsync(_projectId, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(_projectId, _actorId, Roles.Engineer, (Scope?)null, default)).ReturnsAsync(true);
 
         var result = await TaskCreationPolicy.ValidateAndBuildAsync(
             Input(points: 5, dueDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)), priority: 3),
-            _projects.Object, _access.Object, default);
+            _projects.Object, _access.Object, null, default);
 
         result.IsSuccess.Should().BeTrue();
         result.Data!.Points.Should().Be(5);

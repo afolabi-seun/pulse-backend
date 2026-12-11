@@ -1,32 +1,31 @@
 using Pulse.Application.Common.Interfaces;
-using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 
 namespace Pulse.Application.CheckIns;
 
 /// <summary>
 /// Who may view a given engineer's check-ins. Engineers see only their own; managers/heads see
 /// per their scope (PMO/PM and Executive/HR/Accountant: all; department heads: their department; team leads: their team).
-/// Mirrors the inline rules in <c>ListCheckInsHandler</c> and is also used to close the
-/// get-by-id IDOR in <c>GetCheckInHandler</c>.
+/// Used to close the get-by-id IDOR in <c>GetCheckInHandler</c> and to gate <c>ListCheckInsHandler</c>.
+///
+/// RBAC port (RB-20): driven by the already-resolved "checkins.view" Scope, not a role-name check —
+/// mirrors <c>TimeEntryVisibility</c> exactly (same role shape, same reasoning for why actorRole
+/// plays no further part once scope is known).
 /// </summary>
 public static class CheckInVisibility
 {
     public static async Task<bool> CanViewAsync(
-        Guid actorId, string actorRole, Guid targetEngineerId,
+        Guid actorId, Guid targetEngineerId, Scope? scope,
         IEngineerRepository engineers, ITeamRepository teams, CancellationToken ct)
     {
-        if (targetEngineerId == actorId) return true;                 // always your own
-        if (actorRole is Roles.Engineer or Roles.Designer) return false; // individual contributors: own only
-        if (actorRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct) return true; // org-wide
-        // Executive/HR/Accountant: org-wide read-only, no team. Without this they fall through to the
-        // team-lead branch below and are refused everyone — even though the Standup Digest they can
-        // open already shows every engineer's check-ins.
-        if (Roles.IsOrgReadOnlyViewer(actorRole)) return true;
+        if (targetEngineerId == actorId) return true; // always your own
+        if (scope == Scope.Organisation) return true;
+        if (scope is not (Scope.Team or Scope.Department)) return false;
 
         var target = await engineers.GetByIdAsync(targetEngineerId, ct);
         if (target is null) return false;
 
-        if (Roles.HeadRoles.Contains(actorRole))
+        if (scope == Scope.Department)
         {
             // Department heads: target must be on a team in the same department.
             // A head with no team / no department is unscoped (matches ListCheckInsHandler).
@@ -42,8 +41,8 @@ public static class CheckInVisibility
             return target.TeamId.HasValue && deptTeamIds.Contains(target.TeamId.Value);
         }
 
-        // Team leads (and anything else that got past the controller gate): same team only.
-        var leadCaller = await engineers.GetByIdAsync(actorId, ct);
-        return leadCaller?.TeamId is not null && leadCaller.TeamId == target.TeamId;
+        // Scope.Team: same team only (the caller's own team, not a led team).
+        var teamCaller = await engineers.GetByIdAsync(actorId, ct);
+        return teamCaller?.TeamId is not null && teamCaller.TeamId == target.TeamId;
     }
 }
