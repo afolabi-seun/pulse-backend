@@ -43,7 +43,7 @@ public class ProjectsController : ControllerBase
     /// ListProjectsHandler); team leads get it here too so they can filter their own tasks by
     /// project without also being handed the full Projects management page.</remarks>
     [HttpGet]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("projects.list", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ProjectDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]

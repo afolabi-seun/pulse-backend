@@ -1,3 +1,4 @@
+using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
 using Pulse.Domain.Permissions;
@@ -232,6 +233,9 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
             project.Id, task.Id, comment.Id, sprint.Id, notification.Id);
     }
 
+    /// <summary>For an Engineer, also re-syncs its RoleAssignment to the target org's OWN copy of that
+    /// role — Role/RolePermissionGrant are per-organization, so a resolve made via IRoleAccessResolver
+    /// after the move would otherwise silently find nothing.</summary>
     private async Task MoveToOrganizationAsync(object entity, Guid organizationId)
     {
         using var scope = Factory.Services.CreateScope();
@@ -239,6 +243,12 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
         db.Attach(entity);
         db.Entry(entity).Property("OrganizationId").CurrentValue = organizationId;
         await db.SaveChangesAsync();
+
+        if (entity is Engineer engineer)
+        {
+            var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
+            await roleAssignments.EnsureAssignedAsync(engineer.Id, organizationId, engineer.Role, assignedById: null);
+        }
     }
 
     private Task<long> CountAsync(string table, string where, string role, Guid? userId, Guid? orgId) =>
