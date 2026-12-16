@@ -91,7 +91,7 @@ public class ReportsController : ControllerBase
     /// <summary>Returns the consolidated PMO report — team utilization, project health, sprint velocity, check-in compliance, and blocker aging.</summary>
     /// <remarks>Accessible to team leads and above. Head of PMO sees all teams; others see only their own team. Pass ?weekOf=yyyy-MM-dd to retrieve a historical week.</remarks>
     [HttpGet("pmo")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("reports.view", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<PmoReportDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -104,7 +104,7 @@ public class ReportsController : ControllerBase
     /// <summary>Downloads the consolidated PMO report as a CSV file.</summary>
     /// <remarks>Same access as the JSON endpoint above. Pass ?weekOf=yyyy-MM-dd to retrieve a historical week.</remarks>
     [HttpGet("pmo/csv")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("reports.view", Scope.Team)]
     [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
