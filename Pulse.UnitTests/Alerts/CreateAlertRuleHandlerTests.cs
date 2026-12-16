@@ -3,6 +3,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Alerts;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Teams;
 using FluentAssertions;
 using Moq;
@@ -17,10 +18,22 @@ public class CreateAlertRuleHandlerTests
     private readonly Mock<IProjectAccessPolicy> _access = new();
     // No organization set: the default org, where Slack/Google Chat delivery is available.
     private readonly Mock<ICurrentUserService> _currentUser = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
+
+    public CreateAlertRuleHandlerTests() =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["alerts.manage"] = Scope.Organisation });
 
     private CreateAlertRuleHandler CreateHandler() =>
         new(_rules.Object, _teams.Object, _projects.Object, _access.Object, _currentUser.Object,
-            new Mock<ISlackInstallationRepository>().Object, new Mock<IGoogleChatSpaceRepository>().Object);
+            new Mock<ISlackInstallationRepository>().Object, new Mock<IGoogleChatSpaceRepository>().Object,
+            _roleAccess.Object);
+
+    private void ResolveScope(Guid actorId, Scope scope) =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(actorId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["alerts.manage"] = scope });
 
     [Fact]
     public async Task Returns_NOT_FOUND_when_the_team_does_not_exist()
@@ -40,6 +53,7 @@ public class CreateAlertRuleHandlerTests
     {
         var actorId = Guid.NewGuid();
         var team = Team.Create("Other team", Guid.NewGuid(), "Engineering");
+        ResolveScope(actorId, Scope.Team);
         _teams.Setup(t => t.GetByIdAsync(team.Id, default)).ReturnsAsync(team);
         _teams.Setup(t => t.ListAllAsync(default)).ReturnsAsync(new[] { team });
 
@@ -56,6 +70,7 @@ public class CreateAlertRuleHandlerTests
     {
         var actorId = Guid.NewGuid();
         var team = Team.Create("Led team", actorId, "Engineering");
+        ResolveScope(actorId, Scope.Team);
         _teams.Setup(t => t.GetByIdAsync(team.Id, default)).ReturnsAsync(team);
         _teams.Setup(t => t.ListAllAsync(default)).ReturnsAsync(new[] { team });
 

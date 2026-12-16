@@ -3,9 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Pulse.Application.Auth;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
+using Pulse.Domain.RoleManagement;
 using Pulse.Infrastructure.Persistence;
 using Pulse.IntegrationTests.Infrastructure;
 using FluentAssertions;
@@ -170,8 +172,21 @@ public class SlackInstallTests : IntegrationTestBase, IClassFixture<PulseWebAppl
             db.Organizations.Add(org);
             var engineer = await db.Engineers.SingleAsync(e => e.Id == head.Id);
             db.Entry(engineer).Property(e => e.OrganizationId).CurrentValue = org.Id;
+
+            // Mirrors CreateOrganizationCommand's real seeding — this raw EF-created org otherwise
+            // has no role_permissions at all, which RequiresPermission-gated endpoints correctly deny.
+            foreach (var roleSeed in RoleCatalogSeed.Roles)
+            {
+                var role = Role.Create(roleSeed.Name, org.Id, roleSeed.Description, roleSeed.IsStarterRole, roleSeed.AssignableByDepartmentHeads);
+                foreach (var grant in roleSeed.Grants)
+                    role.Grant(grant.PermissionKey, grant.Scope);
+                db.Roles.Add(role);
+            }
             await db.SaveChangesAsync();
             orgId = org.Id;
+
+            var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
+            await roleAssignments.EnsureAssignedAsync(head.Id, org.Id, head.Role, assignedById: null, default);
         }
 
         var token = await LoginTokenAsync(head.Email);

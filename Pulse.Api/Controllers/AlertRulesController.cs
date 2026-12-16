@@ -6,9 +6,9 @@ using Pulse.Api.Common;
 using Pulse.Application.Alerts;
 using Pulse.Application.Alerts.Commands;
 using Pulse.Application.Alerts.Queries;
-using Pulse.Application.Auth;
 using Pulse.Application.Common;
 using Pulse.Domain.Alerts;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,7 +22,7 @@ namespace Pulse.Api.Controllers;
 [Route("api/v{version:apiVersion}/alert-rules")]
 [Tags("Alert Rules")]
 [EngineerAuth]
-[RequiresCapability(CapabilityRegistry.TeamLeadOrAbove)]
+[RequiresPermission("alerts.manage", Scope.Own)]
 public class AlertRulesController : ControllerBase
 {
     private readonly IMediator _mediator;

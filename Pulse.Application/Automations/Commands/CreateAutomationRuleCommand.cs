@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Common;
 using Pulse.Domain.Automations;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Automations.Commands;
@@ -18,11 +19,13 @@ public class CreateAutomationRuleHandler : IRequestHandler<CreateAutomationRuleC
 {
     private readonly IAutomationRuleRepository _rules;
     private readonly ITeamRepository _teams;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public CreateAutomationRuleHandler(IAutomationRuleRepository rules, ITeamRepository teams)
+    public CreateAutomationRuleHandler(IAutomationRuleRepository rules, ITeamRepository teams, IRoleAccessResolver roleAccess)
     {
         _rules = rules;
         _teams = teams;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<AutomationRuleDto>> Handle(CreateAutomationRuleCommand cmd, CancellationToken ct)
@@ -31,10 +34,15 @@ public class CreateAutomationRuleHandler : IRequestHandler<CreateAutomationRuleC
         if (team is null)
             return ServiceResult<AutomationRuleDto>.Fail("NOT_FOUND", $"Team '{cmd.TeamId}' not found.");
 
-        // A plain Team Lead may only automate their own team — mirrors CreateAlertRuleCommand's
-        // identical restriction; every other role this endpoint admits (PM-or-above) is unrestricted.
-        if (cmd.ActorRole == Roles.TeamLead)
+        // RB-20 (Phase 2): resolved "automations.manage" scope, not a role-name check. A plain Team
+        // Lead may only automate their own team — mirrors CreateAlertRuleCommand's identical
+        // restriction; every other role this endpoint admits (PM-or-above) is unrestricted.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("automations.manage", out var granted) ? granted : (Scope?)null;
+        if (scope != Scope.Organisation)
         {
+            if (scope != Scope.Team)
+                return ServiceResult<AutomationRuleDto>.Fail("FORBIDDEN", "You do not have permission to create automation rules for a team.");
             var ledTeam = await DepartmentScope.GetLedTeamAsync(cmd.ActorId, _teams, ct);
             if (ledTeam is null || ledTeam.Id != team.Id)
                 return ServiceResult<AutomationRuleDto>.Fail("FORBIDDEN", "You can only create automation rules for your own team.");
