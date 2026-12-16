@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Application.Tasks.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
@@ -19,6 +20,7 @@ public class ListTasksHandlerTests
     private readonly Mock<ISprintRepository> _sprints = new();
     private readonly Mock<ISubtaskRepository> _subtasks = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
     private OverworkThresholds Thresholds { get; } = new();
 
     public ListTasksHandlerTests()
@@ -32,10 +34,21 @@ public class ListTasksHandlerTests
         _projects
             .Setup(p => p.GetPersonalProjectIdsAsync(It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<Guid>());
+        // Default: unseeded/null scope (GlobalRoles, Executive/HR/Accountant) — falls through
+        // unfiltered, same as the real tasks.view seed's Organisation-equivalent roles. Tests for
+        // TeamLead/department-head behavior override this per-actor below.
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
     }
 
     private ListTasksHandler CreateHandler() =>
-        new(_tasks.Object, _engineers.Object, _projects.Object, _teams.Object, _sprints.Object, _subtasks.Object, _access.Object, Thresholds);
+        new(_tasks.Object, _engineers.Object, _projects.Object, _teams.Object, _sprints.Object, _subtasks.Object, _access.Object, Thresholds, _roleAccess.Object);
+
+    private void ResolveScope(Guid actorId, Scope scope) =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(actorId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["tasks.view"] = scope });
 
     private static PulseTask ActiveTask(Guid projectId, Guid? assigneeId = null)
     {
