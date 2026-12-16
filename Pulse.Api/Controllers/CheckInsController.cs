@@ -100,7 +100,7 @@ public class CheckInsController : ControllerBase
     /// The optional teamId filter narrows within the caller's already-scoped set.
     /// </remarks>
     [HttpGet("standup")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("standup.view", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<StandupSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -112,7 +112,7 @@ public class CheckInsController : ControllerBase
     /// <remarks>Same access and scoping as the JSON endpoint above. Every check-in for the day is
     /// included (no pagination), plus a section listing who hasn't checked in.</remarks>
     [HttpGet("standup/csv")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("standup.view", Scope.Team)]
     [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
