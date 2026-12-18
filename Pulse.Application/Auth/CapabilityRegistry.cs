@@ -83,6 +83,9 @@ public static class CapabilityRegistry
     /// <summary>Roles that may keep personal tasks — private to-dos in a project of their own, to map
     /// time to. HR and Accountant: they log time but belong to no team and have no project of their own
     /// to put tasks in. Everyone else already works inside real projects.</summary>
+    /// <summary>Who sees the Roles screen: mirrors the roles.view seed. It only drives the frontend's
+    /// nav and route; RolesController enforces the real permission.</summary>
+    public const string RolesAccess           = "roles-access";
     public const string PersonalTaskCreator   = "personal-task-creator";
 
     public static readonly IReadOnlyDictionary<string, Capability> All = new Dictionary<string, Capability>
@@ -175,6 +178,10 @@ public static class CapabilityRegistry
 
         // Executive — read-only, org-wide. See the ExecutiveRead doc comment above: this must
         // never be added alongside a capability that also gates a write endpoint.
+        [RolesAccess] = new(
+            new HashSet<string>(Roles.UserManagementGlobalRoles),
+            "Roles access required."),
+
         [ExecutiveRead] = new(
             new HashSet<string> { Roles.Executive },
             "Executive access required."),
