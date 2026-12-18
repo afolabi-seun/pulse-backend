@@ -37,8 +37,11 @@ public class RefreshCookieTests : IClassFixture<PulseWebApplicationFactory>
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<Application.Common.Interfaces.IPasswordHasher>();
-        db.Engineers.Add(Engineer.Create("Cookie User", email, hasher.Hash(Password), Roles.Engineer, 20, 14));
+        var roleAssignments = scope.ServiceProvider.GetRequiredService<Application.Common.Interfaces.IRoleAssignmentSync>();
+        var engineer = Engineer.Create("Cookie User", email, hasher.Hash(Password), Roles.Engineer, 20, 14);
+        db.Engineers.Add(engineer);
         await db.SaveChangesAsync();
+        await roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, Roles.Engineer, assignedById: null);
     }
 
     private static string? SetCookieHeader(HttpResponseMessage r) =>

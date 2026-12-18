@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Sprints.Commands;
@@ -11,12 +12,15 @@ public class DeleteSprintHandler : IRequestHandler<DeleteSprintCommand, ServiceR
     private readonly ISprintRepository _sprints;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public DeleteSprintHandler(ISprintRepository sprints, IAuditLogRepository audit, IProjectAccessPolicy access)
+    public DeleteSprintHandler(ISprintRepository sprints, IAuditLogRepository audit, IProjectAccessPolicy access,
+        IRoleAccessResolver roleAccess)
     {
         _sprints = sprints;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<bool>> Handle(DeleteSprintCommand cmd, CancellationToken ct)
@@ -25,7 +29,10 @@ public class DeleteSprintHandler : IRequestHandler<DeleteSprintCommand, ServiceR
         if (sprint is null)
             return ServiceResult<bool>.Fail("NOT_FOUND", "Sprint not found.");
 
-        if (!await _access.CanAccessTeamAsync(sprint.TeamId, cmd.ActorId, cmd.ActorRole, ct))
+        // RBAC port (RB-20): resolved "sprints.delete" permission+scope, not a role-name allowlist.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("sprints.delete", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessTeamAsync(sprint.TeamId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<bool>.Fail("FORBIDDEN", "You do not have access to this sprint.");
 
         if (sprint.Status != Domain.Sprints.SprintStatus.Planning)

@@ -3,6 +3,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Performance.Queries;
@@ -24,10 +25,12 @@ public class GetTeamPerformanceHandler : IRequestHandler<GetTeamPerformanceQuery
     private readonly ICheckInRepository _checkIns;
     private readonly OverworkThresholds _thresholds;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetTeamPerformanceHandler(
         IEngineerRepository engineers, ITaskRepository tasks, IEscalationEventRepository escalationEvents,
-        ICheckInRepository checkIns, IProjectAccessPolicy access, OverworkThresholds thresholds)
+        ICheckInRepository checkIns, IProjectAccessPolicy access, OverworkThresholds thresholds,
+        IRoleAccessResolver roleAccess)
     {
         _engineers = engineers;
         _tasks = tasks;
@@ -35,12 +38,19 @@ public class GetTeamPerformanceHandler : IRequestHandler<GetTeamPerformanceQuery
         _checkIns = checkIns;
         _thresholds = thresholds;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<IReadOnlyList<PerformanceMetricsDto>>> Handle(GetTeamPerformanceQuery query, CancellationToken ct)
     {
-        if (query.ActorRole is not (Roles.Executive or Roles.HR) && !await _access.CanAccessTeamAsync(query.TeamId, query.ActorId, query.ActorRole, ct))
-            return ServiceResult<IReadOnlyList<PerformanceMetricsDto>>.Fail("FORBIDDEN", "You do not have access to this team.");
+        if (query.ActorRole is not (Roles.Executive or Roles.HR))
+        {
+            // RBAC port (RB-20): resolved "performance.view" permission+scope, not a role-name check.
+            var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+            var scope = resolved.TryGetValue("performance.view", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanAccessTeamAsync(query.TeamId, query.ActorId, query.ActorRole, scope, ct))
+                return ServiceResult<IReadOnlyList<PerformanceMetricsDto>>.Fail("FORBIDDEN", "You do not have access to this team.");
+        }
 
         // Executive/HeadOfPmo/ProjectManager/Accountant can never carry a delivery workload (see
         // CheckInExpected, "everyone doing delivery work") — without this a non-delivery role on

@@ -3,6 +3,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
 using Moq;
@@ -21,12 +22,16 @@ public class AddCommentHandlerTests
     private readonly Mock<IRealtimeNotifier> _realtime = new();
     private readonly Mock<IEmailQueue> _emailQueue = new();
     private readonly Mock<IAppSettings> _settings = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public AddCommentHandlerTests()
     {
         _access
-            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["tasks.comment"] = Scope.Organisation });
         _settings.Setup(s => s.AppBaseUrl).Returns("https://pulse.test");
         _access
             .Setup(a => a.GetAccessibleEngineerIdsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -35,7 +40,7 @@ public class AddCommentHandlerTests
 
     private AddCommentHandler CreateHandler() =>
         new(_comments.Object, _engineers.Object, _access.Object, _tasks.Object, _projects.Object,
-            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object);
+            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object, _roleAccess.Object);
 
     private (PulseTask Task, Engineer Author) SeedTaskAndAuthor()
     {
@@ -153,7 +158,7 @@ public class AddCommentHandlerTests
     {
         // The access policy refuses an Executive (not a global role): the comment has to get through on the Executive rule alone.
         _access
-            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), Roles.Executive, It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), Roles.Executive, It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var creator = Engineer.Create("Cara Creator", "cara@test.io", "hash", Roles.ProjectManager, 20, 14);
@@ -255,7 +260,7 @@ public class AddCommentHandlerTests
     public async Task Other_read_only_viewers_still_cannot_comment(string role)
     {
         var (task, _, _, _) = SeedExecutiveScenario();
-        _access.Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), role, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        _access.Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), role, It.IsAny<Scope?>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
         var result = await CreateHandler().Handle(new AddCommentCommand(task.Id, Guid.NewGuid(), "hello", role), default);
 

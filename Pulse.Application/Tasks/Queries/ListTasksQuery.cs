@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 
@@ -40,10 +41,12 @@ public class ListTasksHandler : IRequestHandler<ListTasksQuery, ServiceResult<Pa
     private readonly ISubtaskRepository   _subtasks;
     private readonly IProjectAccessPolicy _access;
     private readonly OverworkThresholds  _thresholds;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public ListTasksHandler(ITaskRepository tasks, IEngineerRepository engineers,
         IProjectRepository projects, ITeamRepository teams, ISprintRepository sprints,
-        ISubtaskRepository subtasks, IProjectAccessPolicy access, OverworkThresholds thresholds)
+        ISubtaskRepository subtasks, IProjectAccessPolicy access, OverworkThresholds thresholds,
+        IRoleAccessResolver roleAccess)
     {
         _tasks     = tasks;
         _engineers = engineers;
@@ -53,6 +56,7 @@ public class ListTasksHandler : IRequestHandler<ListTasksQuery, ServiceResult<Pa
         _subtasks  = subtasks;
         _access    = access;
         _thresholds = thresholds;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<PagedResult<TaskDto>>> Handle(ListTasksQuery query, CancellationToken ct)
@@ -190,11 +194,17 @@ public class ListTasksHandler : IRequestHandler<ListTasksQuery, ServiceResult<Pa
         // every project that team touches. Department heads (non-PMO/Product): the same idea one
         // level up — every team in their department, so they also see their team leads' tasks.
         // PMO/Product heads, PM, and ProductManager fall through unfiltered (see everything).
+        // RB-20 (port from Cadence): resolved "tasks.view" permission+scope drives this branching
+        // now, not a role-name check — Team/Department map exactly onto the roles that used to be
+        // singled out by name here.
+        var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.view", out var granted) ? granted : (Scope?)null;
+
         IReadOnlyList<Guid>? deptFilter = null;
         IReadOnlyList<Guid>? deptSprintIds = null;
         IReadOnlyList<Guid>? deptProjectIds = null;
 
-        if (query.ActorRole == Roles.TeamLead)
+        if (scope == Scope.Team)
         {
             // Team.TeamLeadId, not the lead's own Engineer.TeamId, is the source of truth for which
             // team a lead leads — creating/updating a team never assigns its lead as one of its own
@@ -225,7 +235,7 @@ public class ListTasksHandler : IRequestHandler<ListTasksQuery, ServiceResult<Pa
             }
             // Not the designated lead of any team → no filter (see all tasks) — mirrors head behavior.
         }
-        else if (Roles.HeadRoles.Contains(query.ActorRole) && query.ActorRole is not (Roles.HeadOfPmo or Roles.HeadOfProduct))
+        else if (scope == Scope.Department)
         {
             var allEngineers = await _engineers.ListActiveAsync(ct);
             var actor = allEngineers.FirstOrDefault(e => e.Id == query.ActorId);

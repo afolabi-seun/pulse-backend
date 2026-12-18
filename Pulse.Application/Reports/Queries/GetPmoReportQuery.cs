@@ -5,6 +5,7 @@ using Pulse.Application.Escalations;
 using Pulse.Application.Overwork;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Sprints;
 using Pulse.Domain.Tasks;
 using MediatR;
@@ -30,6 +31,7 @@ public class GetPmoReportHandler : IRequestHandler<GetPmoReportQuery, ServiceRes
     private readonly IProjectFollowRepository _follows;
     private readonly EngineerWorkloadAssessor _assessor;
     private readonly OverworkThresholds _thresholds;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetPmoReportHandler(
         IEngineerRepository engineers,
@@ -41,7 +43,8 @@ public class GetPmoReportHandler : IRequestHandler<GetPmoReportQuery, ServiceRes
         ITimeEntryRepository timeEntries,
         IProjectFollowRepository follows,
         EngineerWorkloadAssessor assessor,
-        OverworkThresholds thresholds)
+        OverworkThresholds thresholds,
+        IRoleAccessResolver roleAccess)
     {
         _engineers = engineers;
         _tasks = tasks;
@@ -53,6 +56,7 @@ public class GetPmoReportHandler : IRequestHandler<GetPmoReportQuery, ServiceRes
         _follows = follows;
         _assessor = assessor;
         _thresholds = thresholds;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<PmoReportDto>> Handle(GetPmoReportQuery query, CancellationToken ct)
@@ -69,12 +73,14 @@ public class GetPmoReportHandler : IRequestHandler<GetPmoReportQuery, ServiceRes
         var weekStartDt = deliveryFrom.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var weekEndDt   = deliveryTo.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc);
 
-        // 2. Determine if caller sees all teams or just their own. Executive is read-only but
-        // has no team of their own, so — like PMO/Product/PM — always gets the org-wide view.
-        // Matches ProjectAccessPolicy.GlobalRoles, which treats ProjectManager/ProductManager as
-        // org-wide too — omitting them here left a PM with no team falling into the single-team
-        // branch below and always seeing an empty report.
-        bool isPmo = query.CallerRole is Roles.HeadOfPmo or Roles.HeadOfProduct or Roles.ProjectManager or Roles.ProductManager or Roles.Executive or Roles.HR or Roles.Accountant;
+        // 2. Determine if caller sees all teams or just their own. RB-20 (port from Cadence):
+        // resolved "reports.view" permission+scope, not a role-name check — Organisation is the
+        // real handler's only org-wide branch (no Department distinction exists here at all:
+        // TeamLead and every department head alike are confined to their own single team via
+        // Engineer.TeamId).
+        var resolved = await _roleAccess.ResolveAsync(query.CallerId, ct);
+        var scope = resolved.TryGetValue("reports.view", out var granted) ? granted : (Scope?)null;
+        bool isPmo = scope == Scope.Organisation;
         Guid? callerTeamId = null;
         if (!isPmo)
         {

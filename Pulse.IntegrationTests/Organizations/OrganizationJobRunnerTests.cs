@@ -152,6 +152,9 @@ public class OrganizationJobRunnerTests : IntegrationTestBase, IClassFixture<Pul
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Also re-syncs the engineer's RoleAssignment to the target org's OWN copy of that role
+    /// — Role/RolePermissionGrant are per-organization, so a resolve made via IRoleAccessResolver after
+    /// the move would otherwise silently find nothing.</summary>
     private async Task MoveToOrganizationAsync(Engineer engineer, Guid organizationId)
     {
         using var scope = Factory.Services.CreateScope();
@@ -159,5 +162,8 @@ public class OrganizationJobRunnerTests : IntegrationTestBase, IClassFixture<Pul
         db.Attach(engineer);
         db.Entry(engineer).Property(e => e.OrganizationId).CurrentValue = organizationId;
         await db.SaveChangesAsync();
+
+        var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
+        await roleAssignments.EnsureAssignedAsync(engineer.Id, organizationId, engineer.Role, assignedById: null);
     }
 }

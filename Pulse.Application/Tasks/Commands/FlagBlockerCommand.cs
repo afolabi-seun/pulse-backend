@@ -5,6 +5,7 @@ using Pulse.Application.Epics;
 using Pulse.Application.Notifications;
 using Pulse.Domain.Common;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Commands;
@@ -26,6 +27,7 @@ public class FlagBlockerHandler : IRequestHandler<FlagBlockerCommand, ServiceRes
     private readonly IEngineerRepository _engineers;
     private readonly IAppSettings _settings;
     private readonly INotificationDispatcher _notify;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public FlagBlockerHandler(
         ITaskRepository tasks,
@@ -35,7 +37,8 @@ public class FlagBlockerHandler : IRequestHandler<FlagBlockerCommand, ServiceRes
         IProjectAccessPolicy access,
         IEngineerRepository engineers,
         IAppSettings settings,
-        INotificationDispatcher notify)
+        INotificationDispatcher notify,
+        IRoleAccessResolver roleAccess)
     {
         _notify = notify;
         _tasks = tasks;
@@ -45,6 +48,7 @@ public class FlagBlockerHandler : IRequestHandler<FlagBlockerCommand, ServiceRes
         _access = access;
         _engineers = engineers;
         _settings = settings;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(FlagBlockerCommand cmd, CancellationToken ct)
@@ -56,8 +60,11 @@ public class FlagBlockerHandler : IRequestHandler<FlagBlockerCommand, ServiceRes
         // Same access model every other task action uses (see SendToQaCommand): the assignee
         // themselves, or anyone with general access to the task's project — which covers PMO,
         // department heads, and teammates, not just the one engineer it's assigned to.
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
         if (task.AssigneeId != cmd.ActorId
-            && !await _access.CanAccessProjectAsync(task.ProjectId, cmd.ActorId, cmd.ActorRole, ct))
+            && !await _access.CanAccessProjectAsync(task.ProjectId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
 
         try

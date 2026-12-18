@@ -4,6 +4,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Escalations;
 using Pulse.Application.Overwork;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 
 namespace Pulse.Application.Reports;
@@ -15,69 +16,75 @@ namespace Pulse.Application.Reports;
 internal static class WeeklyReportAssembler
 {
     /// <summary>
-    /// Resolves which team the caller may VIEW. HeadOfPmo/HeadOfProduct may target any team (teamId
-    /// required). Department heads (HeadOfRnD/HeadOfDesign/HeadOfFunctional/HeadOfCoreBanking/HeadOfInfraDevOps) may target any team in
-    /// their own department (teamId required), via the same CanAccessTeamAsync rule already used for
-    /// the Leadership report/escalations. Everyone else (team lead, PM, project manager) is restricted
-    /// to their own team only — this does NOT grant write access; Save/Submit enforce their own
-    /// stricter "must be the team's own team lead" rule independently.
+    /// RBAC port (RB-20): resolves which team the caller may VIEW, driven by the already-resolved
+    /// "reports.weekly.view" Scope rather than a role-name check. Organisation (HeadOfPmo/
+    /// HeadOfProduct) may target any team (teamId required). Department (the five remaining heads)
+    /// may target any team in their own department (teamId required), via the same CanAccessTeamAsync
+    /// rule already used for the Leadership report/escalations. Team (team lead, product manager,
+    /// project manager) is restricted to their own Engineer.TeamId only — this does NOT grant write
+    /// access; Save/Submit enforce their own stricter rule independently via "reports.weekly.edit"'s
+    /// own, narrower seed.
     /// </summary>
     public static async Task<ServiceResult<Guid>> ResolveTeamAsync(
-        Guid callerId, string callerRole, Guid? requestedTeamId,
+        Guid callerId, string callerRole, Guid? requestedTeamId, Scope? scope,
         IEngineerRepository engineers, IProjectAccessPolicy access, CancellationToken ct)
     {
-        bool isPmo = callerRole is Roles.HeadOfPmo or Roles.HeadOfProduct;
-        if (isPmo)
+        if (scope == Scope.Organisation)
         {
             return requestedTeamId is null
                 ? ServiceResult<Guid>.Fail("BUSINESS_RULE_VIOLATION", "teamId is required.")
                 : ServiceResult<Guid>.Ok(requestedTeamId.Value);
         }
 
-        bool isDepartmentHead = callerRole is Roles.HeadOfRnD or Roles.HeadOfDesign or Roles.HeadOfFunctional or Roles.HeadOfCoreBanking or Roles.HeadOfInfraDevOps;
-        if (isDepartmentHead)
+        if (scope == Scope.Department)
         {
             if (requestedTeamId is null)
                 return ServiceResult<Guid>.Fail("BUSINESS_RULE_VIOLATION", "teamId is required.");
 
-            return await access.CanAccessTeamAsync(requestedTeamId.Value, callerId, callerRole, ct)
+            return await access.CanAccessTeamAsync(requestedTeamId.Value, callerId, callerRole, scope, ct)
                 ? ServiceResult<Guid>.Ok(requestedTeamId.Value)
                 : ServiceResult<Guid>.Fail("FORBIDDEN", "You may only access teams in your own department.");
         }
 
-        var caller = await engineers.GetByIdAsync(callerId, ct);
-        var callerTeamId = caller?.TeamId;
-        if (callerTeamId is null)
-            return ServiceResult<Guid>.Fail("NOT_FOUND", "Caller has no team.");
+        if (scope == Scope.Team)
+        {
+            var caller = await engineers.GetByIdAsync(callerId, ct);
+            var callerTeamId = caller?.TeamId;
+            if (callerTeamId is null)
+                return ServiceResult<Guid>.Fail("NOT_FOUND", "Caller has no team.");
 
-        if (requestedTeamId is not null && requestedTeamId != callerTeamId)
-            return ServiceResult<Guid>.Fail("FORBIDDEN", "You may only access your own team's weekly report.");
+            if (requestedTeamId is not null && requestedTeamId != callerTeamId)
+                return ServiceResult<Guid>.Fail("FORBIDDEN", "You may only access your own team's weekly report.");
 
-        return ServiceResult<Guid>.Ok(callerTeamId.Value);
+            return ServiceResult<Guid>.Ok(callerTeamId.Value);
+        }
+
+        return ServiceResult<Guid>.Fail("FORBIDDEN", "You do not have access to weekly reports.");
     }
 
     /// <summary>
-    /// Authorizes a WRITE (save draft / submit) against a specific, already-known team. Scoped
-    /// identically to <see cref="ResolveTeamAsync"/>'s read access: HeadOfPmo/HeadOfProduct unscoped,
-    /// HeadOfRnD/HeadOfDesign/HeadOfFunctional/HeadOfCoreBanking/HeadOfInfraDevOps restricted to their own department, TeamLead restricted
-    /// to their own team. Everyone else (ProjectManager, product_manager, etc.) is forbidden — they
-    /// don't get elevated read access either, so there's no reason to grant elevated write.
+    /// RBAC port (RB-20): authorizes a WRITE (save draft / submit) against a specific, already-known
+    /// team, driven by the already-resolved "reports.weekly.edit" Scope. Organisation (HeadOfPmo/
+    /// HeadOfProduct) unscoped, Department (the five remaining heads) restricted to their own
+    /// department, Team restricted to a TeamLead's own Engineer.TeamId — ProductManager/ProjectManager
+    /// read at Team scope for reports.weekly.view but have no reports.weekly.edit row at all, so they
+    /// never reach the Team branch here.
     /// </summary>
     public static async Task<ServiceResult<Guid>> AuthorizeWriteAsync(
-        Guid callerId, string callerRole, Guid teamId,
+        Guid callerId, string callerRole, Guid teamId, Scope? scope,
         IEngineerRepository engineers, IProjectAccessPolicy access, CancellationToken ct)
     {
-        if (callerRole is Roles.HeadOfPmo or Roles.HeadOfProduct)
+        if (scope == Scope.Organisation)
             return ServiceResult<Guid>.Ok(teamId);
 
-        if (callerRole is Roles.HeadOfRnD or Roles.HeadOfDesign or Roles.HeadOfFunctional or Roles.HeadOfCoreBanking or Roles.HeadOfInfraDevOps)
+        if (scope == Scope.Department)
         {
-            return await access.CanAccessTeamAsync(teamId, callerId, callerRole, ct)
+            return await access.CanAccessTeamAsync(teamId, callerId, callerRole, scope, ct)
                 ? ServiceResult<Guid>.Ok(teamId)
                 : ServiceResult<Guid>.Fail("FORBIDDEN", "You may only edit weekly reports for teams in your own department.");
         }
 
-        if (callerRole == Roles.TeamLead)
+        if (scope == Scope.Team && callerRole == Roles.TeamLead)
         {
             var caller = await engineers.GetByIdAsync(callerId, ct);
             return caller?.TeamId == teamId

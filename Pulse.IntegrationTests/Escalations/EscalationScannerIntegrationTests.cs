@@ -71,9 +71,11 @@ public class EscalationScannerIntegrationTests : IClassFixture<PulseWebApplicati
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<Application.Common.Interfaces.IPasswordHasher>();
+        var roleAssignments = scope.ServiceProvider.GetRequiredService<Application.Common.Interfaces.IRoleAssignmentSync>();
         var engineer = Engineer.Create("Scanner Test", email, hasher.Hash("Str0ng!Pass12"), Roles.Engineer, 20, 14);
         db.Engineers.Add(engineer);
         await db.SaveChangesAsync();
+        await roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, Roles.Engineer, assignedById: null);
         return engineer;
     }
 

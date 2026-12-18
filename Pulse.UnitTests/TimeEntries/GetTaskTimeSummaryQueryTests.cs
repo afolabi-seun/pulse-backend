@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.TimeEntries.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
 using Moq;
@@ -14,8 +15,16 @@ public class GetTaskTimeSummaryQueryTests
     private readonly Mock<ITaskRepository> _tasks = new();
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
-    private GetTaskTimeSummaryHandler CreateHandler() => new(_timeEntries.Object, _tasks.Object, _engineers.Object, _access.Object);
+    public GetTaskTimeSummaryQueryTests()
+    {
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
+    }
+
+    private GetTaskTimeSummaryHandler CreateHandler() => new(_timeEntries.Object, _tasks.Object, _engineers.Object, _access.Object, _roleAccess.Object);
 
     [Fact]
     public async Task Fails_with_not_found_when_the_task_does_not_exist()
@@ -34,7 +43,7 @@ public class GetTaskTimeSummaryQueryTests
     {
         var task = PulseTask.Create("Task", 3, Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanViewTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(false);
+        _access.Setup(a => a.CanViewTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(false);
 
         var result = await CreateHandler().Handle(new GetTaskTimeSummaryQuery(task.Id, Guid.NewGuid(), Roles.Engineer), default);
 
@@ -47,7 +56,7 @@ public class GetTaskTimeSummaryQueryTests
     {
         var task = PulseTask.Create("Task", 3, Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanViewTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanViewTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(true);
         _timeEntries.Setup(r => r.GetTotalHoursByTaskAsync(task.Id, default)).ReturnsAsync(4m);
 
         var result = await CreateHandler().Handle(new GetTaskTimeSummaryQuery(task.Id, Guid.NewGuid(), Roles.Engineer), default);
@@ -66,7 +75,7 @@ public class GetTaskTimeSummaryQueryTests
         task.Assign(assignee.Id, actorId);
 
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanViewTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanViewTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(true);
         _engineers.Setup(r => r.GetByIdAsync(assignee.Id, default)).ReturnsAsync(assignee);
         _timeEntries.Setup(r => r.GetTotalHoursByTaskAsync(task.Id, default)).ReturnsAsync(10m);
 

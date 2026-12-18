@@ -6,6 +6,7 @@ using Pulse.Application.Tasks;
 using Pulse.Domain.Common;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Commands;
@@ -28,6 +29,7 @@ public class ReturnTaskToBacklogHandler : IRequestHandler<ReturnTaskToBacklogCom
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
     private readonly INotificationDispatcher _notify;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public ReturnTaskToBacklogHandler(
         ITaskRepository tasks,
@@ -35,7 +37,8 @@ public class ReturnTaskToBacklogHandler : IRequestHandler<ReturnTaskToBacklogCom
         ITeamRepository teams,
         IAuditLogRepository audit,
         IProjectAccessPolicy access,
-        INotificationDispatcher notify)
+        INotificationDispatcher notify,
+        IRoleAccessResolver roleAccess)
     {
         _notify = notify;
         _tasks = tasks;
@@ -43,6 +46,7 @@ public class ReturnTaskToBacklogHandler : IRequestHandler<ReturnTaskToBacklogCom
         _teams = teams;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(ReturnTaskToBacklogCommand cmd, CancellationToken ct)
@@ -51,7 +55,10 @@ public class ReturnTaskToBacklogHandler : IRequestHandler<ReturnTaskToBacklogCom
         if (task is null)
             return ServiceResult<TaskDto>.Fail("NOT_FOUND", $"Task '{cmd.TaskId}' not found.");
 
-        if (!await _access.CanAccessTaskAsync(cmd.TaskId, cmd.ActorId, cmd.ActorRole, ct))
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessTaskAsync(cmd.TaskId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
 
         // A plain Team Lead may only pull back work currently held by an engineer on the team they

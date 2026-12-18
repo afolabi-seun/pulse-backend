@@ -3,6 +3,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.CheckIns;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using FluentAssertions;
 using Moq;
 
@@ -14,9 +15,23 @@ public class GetStandupSummaryHandlerTests
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IProjectRepository> _projects = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
+
+    // Every existing test here uses an Organisation-scoped caller (HR/Executive/ProjectManager/
+    // HeadOfPmo) — none exercise standup.view's Department/Team tiers, so one unconditional default
+    // covers them all; ResolveScope below is for any future test that needs to override it.
+    public GetStandupSummaryHandlerTests() =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["standup.view"] = Scope.Organisation });
 
     private GetStandupSummaryHandler CreateHandler() =>
-        new(_checkIns.Object, _engineers.Object, _teams.Object, _projects.Object);
+        new(_checkIns.Object, _engineers.Object, _teams.Object, _projects.Object, _roleAccess.Object);
+
+    private void ResolveScope(Guid callerId, Scope scope) =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(callerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["standup.view"] = scope });
 
     private static Engineer NewEngineer(string name, string role) =>
         Engineer.Create(name, $"{name.ToLower()}@test.io", "hash", role, 20, 14);

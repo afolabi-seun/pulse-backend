@@ -116,8 +116,26 @@ public class EngineerRepository : IEngineerRepository
         return (engineer, tasks);
     }
 
-    public async Task<IReadOnlyList<Engineer>> ListByRoleAsync(string role, CancellationToken ct = default) =>
-        await _db.Engineers.Where(e => e.Role == role && e.IsActive).ToListAsync(ct);
+    // RB-04: resolves via real, active RoleAssignment rows rather than the cached Engineer.Role
+    // string, so someone holding this role as a SECOND (non-primary) role is still found.
+    public async Task<IReadOnlyList<Engineer>> ListByRoleAsync(string role, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var roleId = await _db.Roles
+            .Where(r => r.Name == role && r.IsActive)
+            .Select(r => (Guid?)r.Id)
+            .FirstOrDefaultAsync(ct);
+        if (roleId is null) return [];
+
+        var engineerIds = await _db.RoleAssignments
+            .Where(a => a.RoleId == roleId && (a.EndDate == null || a.EndDate >= today))
+            .Select(a => a.EngineerId)
+            .Distinct()
+            .ToListAsync(ct);
+        if (engineerIds.Count == 0) return [];
+
+        return await _db.Engineers.Where(e => engineerIds.Contains(e.Id) && e.IsActive).ToListAsync(ct);
+    }
 
     public async Task<Engineer?> GetByResetTokenHashAsync(string tokenHash, CancellationToken ct = default) =>
         await _db.Engineers.FirstOrDefaultAsync(

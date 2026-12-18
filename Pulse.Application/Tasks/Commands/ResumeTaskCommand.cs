@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Epics;
 using Pulse.Domain.Common;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Commands;
@@ -19,14 +20,17 @@ public class ResumeTaskHandler : IRequestHandler<ResumeTaskCommand, ServiceResul
     private readonly IRealtimeNotifier _realtime;
     private readonly IEpicRepository _epics;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public ResumeTaskHandler(ITaskRepository tasks, IAuditLogRepository audit, IRealtimeNotifier realtime, IEpicRepository epics, IProjectAccessPolicy access)
+    public ResumeTaskHandler(ITaskRepository tasks, IAuditLogRepository audit, IRealtimeNotifier realtime, IEpicRepository epics,
+        IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _audit = audit;
         _realtime = realtime;
         _epics = epics;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(ResumeTaskCommand cmd, CancellationToken ct)
@@ -35,8 +39,11 @@ public class ResumeTaskHandler : IRequestHandler<ResumeTaskCommand, ServiceResul
         if (task is null)
             return ServiceResult<TaskDto>.Fail("NOT_FOUND", $"Task '{cmd.TaskId}' not found.");
 
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
         if (task.AssigneeId != cmd.ActorId
-            && !await _access.CanAccessProjectAsync(task.ProjectId, cmd.ActorId, cmd.ActorRole, ct))
+            && !await _access.CanAccessProjectAsync(task.ProjectId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
 
         try

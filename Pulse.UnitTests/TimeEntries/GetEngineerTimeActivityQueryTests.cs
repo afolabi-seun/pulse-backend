@@ -1,6 +1,7 @@
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.TimeEntries.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.TimeEntries;
 using FluentAssertions;
@@ -15,9 +16,21 @@ public class GetEngineerTimeActivityQueryTests
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<ITaskRepository> _tasks = new();
     private readonly Mock<IProjectRepository> _projects = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
+
+    public GetEngineerTimeActivityQueryTests()
+    {
+        // Default: Organisation scope, so the actor (always a different Guid from the target
+        // engineer in these tests) is always allowed to view — matches every real role this
+        // handler is exercised with here (Executive/HR/Accountant/HeadOfPmo all resolve
+        // "time.view" to Scope.Organisation).
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["time.view"] = Scope.Organisation });
+    }
 
     private GetEngineerTimeActivityHandler CreateHandler() =>
-        new(_timeEntries.Object, _engineers.Object, _teams.Object, _tasks.Object, _projects.Object);
+        new(_timeEntries.Object, _engineers.Object, _teams.Object, _tasks.Object, _projects.Object, _roleAccess.Object);
 
     private static readonly DateOnly From = new(2026, 9, 28);
     private static readonly DateOnly To = new(2026, 10, 4);

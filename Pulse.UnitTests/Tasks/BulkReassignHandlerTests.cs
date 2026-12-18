@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.Teams;
 using FluentAssertions;
@@ -20,13 +21,17 @@ public class BulkReassignHandlerTests
     private readonly Mock<IProjectAccessPolicy> _access = new();
     private readonly Mock<IProjectRepository> _projects = new();
     private readonly Mock<ITeamRepository> _teams = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
     private readonly OverworkSignalsCalculator _calculator = new(new OverworkThresholds());
 
     public BulkReassignHandlerTests()
     {
         _access
-            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _overrides
             .Setup(o => o.GetActiveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Pulse.Domain.Overrides.OverworkOverride?)null);
@@ -34,7 +39,7 @@ public class BulkReassignHandlerTests
 
     private BulkReassignHandler CreateHandler() =>
         new(_tasks.Object, _engineers.Object, _overrides.Object, _audit.Object, _escalationEvents.Object,
-            _calculator, _access.Object, _projects.Object, _teams.Object);
+            _calculator, _access.Object, _projects.Object, _teams.Object, _roleAccess.Object);
 
     /// <summary>Builds a QA task and stubs its parent lookup. discipline=null exercises the new
     /// no-discipline role/department restriction; a real discipline exercises the plain IsQa rule.</summary>

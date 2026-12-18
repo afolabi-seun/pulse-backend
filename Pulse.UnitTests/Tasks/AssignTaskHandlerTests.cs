@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.Teams;
 using FluentAssertions;
@@ -22,19 +23,23 @@ public class AssignTaskHandlerTests
     private readonly Mock<IRealtimeNotifier> _realtime = new();
     private readonly Mock<IEmailQueue> _emailQueue = new();
     private readonly Mock<IAppSettings> _settings = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public AssignTaskHandlerTests()
     {
         _settings.Setup(s => s.AppBaseUrl).Returns("https://pulse.test");
         _access
-            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _teams.Setup(t => t.ListAllAsync(default)).ReturnsAsync(Array.Empty<Team>());
     }
 
     private AssignTaskHandler CreateHandler() =>
         new(_tasks.Object, _engineers.Object, _teams.Object, _audit.Object, _projects.Object, _access.Object,
-            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object);
+            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object, _roleAccess.Object);
 
     private static PulseTask UnassignedTask(bool withDueDate = true) =>
         PulseTask.Create("Unassigned work", 5, Guid.NewGuid(),
@@ -72,7 +77,7 @@ public class AssignTaskHandlerTests
         var task = UnassignedTask();
         _tasks.Setup(r => r.GetByIdAsync(task.Id, default)).ReturnsAsync(task);
         _access
-            .Setup(a => a.CanAccessTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTaskAsync(task.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreateHandler().Handle(

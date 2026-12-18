@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Application.Reports.Commands;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Reports;
 using Pulse.Domain.Tasks;
@@ -23,6 +24,7 @@ public class SaveWeeklyReportDraftCommandTests
     private readonly Mock<IOverworkOverrideRepository> _overrides = new();
     private readonly Mock<IWeeklyReportRepository> _weeklyReports = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
     private readonly OverworkSignalsCalculator _calculator = new(new OverworkThresholds());
     private readonly Mock<IDepartmentThresholdRepository> _departmentThresholds = new();
 
@@ -30,9 +32,24 @@ public class SaveWeeklyReportDraftCommandTests
         new(_calculator, _overrides.Object, _departmentThresholds.Object, _teams.Object);
     private readonly OverworkThresholds _thresholds = new();
 
+    public SaveWeeklyReportDraftCommandTests()
+    {
+        // Default: no grant at all — matches ProjectManager (the "non team lead, non head" case),
+        // which has no reports.weekly.edit row. Every other test below sets its own actor's scope
+        // explicitly.
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
+    }
+
+    private void ResolveScopeFor(Guid actorId, Scope scope) =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(actorId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["reports.weekly.edit"] = scope });
+
     private SaveWeeklyReportDraftHandler CreateHandler() => new(
         _engineers.Object, _teams.Object, _projects.Object, _tasks.Object,
-        _checkIns.Object, _timeEntries.Object, _weeklyReports.Object, _access.Object, Assessor, _thresholds);
+        _checkIns.Object, _timeEntries.Object, _weeklyReports.Object, _access.Object, Assessor, _thresholds, _roleAccess.Object);
 
     private void SetupMinimalDigest(Guid teamId, Team team)
     {
@@ -73,6 +90,7 @@ public class SaveWeeklyReportDraftCommandTests
         var actorId = Guid.NewGuid();
         var team = Team.Create("Falcons");
         var teamId = team.Id;
+        ResolveScopeFor(actorId, Scope.Organisation);
         _weeklyReports.Setup(r => r.GetByTeamAndWeekAsync(teamId, It.IsAny<DateOnly>(), default)).ReturnsAsync((WeeklyReport?)null);
         SetupMinimalDigest(teamId, team);
 
@@ -91,7 +109,8 @@ public class SaveWeeklyReportDraftCommandTests
         var actorId = Guid.NewGuid();
         var team = Team.Create("Falcons");
         var teamId = team.Id;
-        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, default)).ReturnsAsync(true);
+        ResolveScopeFor(actorId, Scope.Department);
+        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, It.IsAny<Scope?>(), default)).ReturnsAsync(true);
         _weeklyReports.Setup(r => r.GetByTeamAndWeekAsync(teamId, It.IsAny<DateOnly>(), default)).ReturnsAsync((WeeklyReport?)null);
         SetupMinimalDigest(teamId, team);
 
@@ -108,7 +127,8 @@ public class SaveWeeklyReportDraftCommandTests
     {
         var actorId = Guid.NewGuid();
         var teamId = Guid.NewGuid();
-        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, default)).ReturnsAsync(false);
+        ResolveScopeFor(actorId, Scope.Department);
+        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, It.IsAny<Scope?>(), default)).ReturnsAsync(false);
 
         var cmd = new SaveWeeklyReportDraftCommand(actorId, Roles.HeadOfRnD, teamId,
             DateOnly.FromDateTime(DateTime.UtcNow), "summary", "wins", "next", "notes");
@@ -130,6 +150,7 @@ public class SaveWeeklyReportDraftCommandTests
         var caller = Engineer.Create("Lead", "lead@ex.com", "hash", Roles.TeamLead, 10, 5);
         caller.AssignToTeam(ownTeamId);
         _engineers.Setup(r => r.GetByIdAsync(actorId, default)).ReturnsAsync(caller);
+        ResolveScopeFor(actorId, Scope.Team);
 
         var cmd = new SaveWeeklyReportDraftCommand(actorId, Roles.TeamLead, otherTeamId,
             DateOnly.FromDateTime(DateTime.UtcNow), "summary", "wins", "next", "notes");
@@ -151,6 +172,7 @@ public class SaveWeeklyReportDraftCommandTests
         var caller = Engineer.Create("Lead", "lead@ex.com", "hash", Roles.TeamLead, 10, 5);
         caller.AssignToTeam(teamId);
         _engineers.Setup(r => r.GetByIdAsync(actorId, default)).ReturnsAsync(caller);
+        ResolveScopeFor(actorId, Scope.Team);
         _weeklyReports.Setup(r => r.GetByTeamAndWeekAsync(teamId, It.IsAny<DateOnly>(), default)).ReturnsAsync((WeeklyReport?)null);
         SetupMinimalDigest(teamId, team);
 
@@ -178,6 +200,7 @@ public class SaveWeeklyReportDraftCommandTests
         var caller = Engineer.Create("Lead", "lead@ex.com", "hash", Roles.TeamLead, 10, 5);
         caller.AssignToTeam(teamId);
         _engineers.Setup(r => r.GetByIdAsync(actorId, default)).ReturnsAsync(caller);
+        ResolveScopeFor(actorId, Scope.Team);
 
         var existing = WeeklyReport.Create(teamId, weekStart, actorId);
         existing.UpdateDraft("old summary", "old wins", "old next", "old notes", actorId);

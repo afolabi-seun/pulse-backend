@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.TimeEntries.Queries;
@@ -40,15 +41,17 @@ public class GetEngineerTimeActivityHandler : IRequestHandler<GetEngineerTimeAct
     private readonly ITeamRepository _teams;
     private readonly ITaskRepository _tasks;
     private readonly IProjectRepository _projects;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetEngineerTimeActivityHandler(ITimeEntryRepository timeEntries, IEngineerRepository engineers,
-        ITeamRepository teams, ITaskRepository tasks, IProjectRepository projects)
+        ITeamRepository teams, ITaskRepository tasks, IProjectRepository projects, IRoleAccessResolver roleAccess)
     {
         _timeEntries = timeEntries;
         _engineers = engineers;
         _teams = teams;
         _tasks = tasks;
         _projects = projects;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<EngineerTimeActivityDto>> Handle(GetEngineerTimeActivityQuery query, CancellationToken ct)
@@ -59,7 +62,10 @@ public class GetEngineerTimeActivityHandler : IRequestHandler<GetEngineerTimeAct
             return ServiceResult<EngineerTimeActivityDto>.Fail("VALIDATION_ERROR", $"Range cannot exceed {MaxRangeDays} days.");
 
         // Same visibility as the engineer's time entries themselves.
-        if (!await TimeEntryVisibility.CanViewAsync(query.ActorId, query.ActorRole, query.EngineerId, _engineers, _teams, ct))
+        // RBAC port (RB-20): resolved "time.view" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+        var scope = resolved.TryGetValue("time.view", out var granted) ? granted : (Scope?)null;
+        if (!await TimeEntryVisibility.CanViewAsync(query.ActorId, query.EngineerId, scope, _engineers, _teams, ct))
             return ServiceResult<EngineerTimeActivityDto>.Fail("FORBIDDEN", "You do not have access to this engineer's time.");
 
         var entries = await _timeEntries.GetByEngineerAndDateRangeAsync(query.EngineerId, query.From, query.To, ct);

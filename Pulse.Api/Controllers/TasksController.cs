@@ -12,6 +12,7 @@ using Pulse.Application.Tasks;
 using Pulse.Application.Tasks.Archive;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Application.Tasks.Queries;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -622,7 +623,7 @@ public class TasksController : ControllerBase
     /// The operation proceeds even if it would flag overwork — the warning is surfaced in the response.
     /// </remarks>
     [HttpPost("bulk-reassign")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("tasks.edit", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<BulkReassignResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -634,7 +635,7 @@ public class TasksController : ControllerBase
 
     /// <summary>Bulk changes the status of a list of tasks to 'done' or 'active'. Returns count of tasks actually changed.</summary>
     [HttpPost("bulk-status")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("tasks.edit", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> BulkStatusChange([FromBody] BulkStatusChangeRequest request) =>
@@ -643,7 +644,7 @@ public class TasksController : ControllerBase
 
     /// <summary>Bulk-imports up to 200 tasks into a project from a JSON array. Fails per-item; partial success is returned.</summary>
     [HttpPost("bulk")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove)]
+    [RequiresPermission("tasks.create", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<BulkCreateTasksResult>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -667,7 +668,7 @@ public class TasksController : ControllerBase
     /// The target engineer must be outside the actor's department. Resets the escalation clock for the new assignee.
     /// </remarks>
     [HttpPost("{id:guid}/loan")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrHeadOnly, CapabilityRegistry.PmoOnly)]
+    [RequiresPermission("tasks.loan", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<TaskDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status422UnprocessableEntity)]
@@ -777,7 +778,7 @@ public class TasksController : ControllerBase
     /// <remarks>Team lead (own team only) or department head/PMO. Mirrors the full-task Loan's
     /// rules — see LoanTask above.</remarks>
     [HttpPost("{id:guid}/subtasks/{subtaskId:guid}/loan")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrHeadOnly, CapabilityRegistry.PmoOnly)]
+    [RequiresPermission("tasks.loan", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<SubtaskDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]

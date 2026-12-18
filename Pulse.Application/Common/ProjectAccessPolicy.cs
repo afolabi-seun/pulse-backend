@@ -1,5 +1,6 @@
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Teams;
 
 namespace Pulse.Application.Common;
@@ -16,12 +17,37 @@ public interface IProjectAccessPolicy
     /// <summary>Returns true if the actor may access resources belonging to the given project.</summary>
     Task<bool> CanAccessProjectAsync(Guid projectId, Guid actorId, string actorRole, CancellationToken ct = default);
 
+    /// <summary>
+    /// RBAC port (RB-20): same check as <see cref="CanAccessProjectAsync(Guid, Guid, string, CancellationToken)"/>,
+    /// but driven by an already-RESOLVED permission Scope instead of this class's own hardcoded
+    /// GlobalRoles/DepartmentHeadRoles/TeamLead role-set classification — for a caller (projects.edit,
+    /// projects.delete, …) that governs a DIFFERENT permission key than projects.view and must resolve
+    /// that key itself. The role itself still decides WHICH Team mechanic applies (TeamLead vs plain
+    /// IC) — that's a structural identity distinction, not a permission grant — and every per-resource
+    /// relationship grant (personal-project ownership, explicit membership, an assigned task, a
+    /// department head's followed projects, a team lead's led-team-has-a-member fallback) still
+    /// applies exactly as before, regardless of scope.
+    /// </summary>
+    Task<bool> CanAccessProjectAsync(Guid projectId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default);
+
     /// <summary>Returns every engineer who can access this project — see the implementation's
     /// doc comment for exactly which rules this assembles.</summary>
     Task<IReadOnlyList<Guid>> GetAccessibleEngineerIdsAsync(Guid projectId, CancellationToken ct = default);
 
     /// <summary>Returns true if the actor may access resources owned by the given team.</summary>
     Task<bool> CanAccessTeamAsync(Guid teamId, Guid actorId, string actorRole, CancellationToken ct = default);
+
+    /// <summary>
+    /// RBAC port (RB-20): same check as <see cref="CanAccessTeamAsync(Guid, Guid, string, CancellationToken)"/>,
+    /// but driven by an already-RESOLVED permission Scope instead of this class's own hardcoded
+    /// GlobalRoles/DepartmentHeadRoles/TeamLead role-set classification — for a caller (sprints.manage,
+    /// sprints.delete, …) that governs a different permission key than any project-view concern and
+    /// must resolve that key itself. This method carries no special-case resource grants at all — it
+    /// is pure role-classification plus a team/department match, so only the role-set checks change;
+    /// the department-head and team-lead "unscoped if no team" carve-outs and the plain-IC own-team
+    /// match are unchanged.
+    /// </summary>
+    Task<bool> CanAccessTeamAsync(Guid teamId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default);
 
     /// <summary>
     /// Returns true if the actor may view a sprint. A sprint is visible to the team that runs it
@@ -37,6 +63,18 @@ public interface IProjectAccessPolicy
     Task<bool> CanAccessTaskAsync(Guid taskId, Guid actorId, string actorRole, CancellationToken ct = default);
 
     /// <summary>
+    /// RBAC port (RB-20): same check as <see cref="CanAccessTaskAsync(Guid, Guid, string, CancellationToken)"/>,
+    /// but driven by an already-RESOLVED permission Scope — for a caller (tasks.comment, …) that governs
+    /// a different permission key than tasks.view and must resolve that key itself. The real method has
+    /// no concept of "which permission" at all, just one role classification shared with the project leg,
+    /// so this composes on the caller-supplied scope rather than re-resolving tasks.view internally,
+    /// keeping two independently-seeded permissions honest about not silently assuming they stay in
+    /// lockstep. Being the task's assignee (and the unassigned-QA-subtask parent-assignee carve-out)
+    /// remain unconditional grants, exactly as before.
+    /// </summary>
+    Task<bool> CanAccessTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default);
+
+    /// <summary>
     /// Returns true if the actor may VIEW a task — everything <see cref="CanAccessTaskAsync"/>
     /// allows, plus a read-only manager's-eye carve-out: a TeamLead/department head can always view
     /// (never edit, comment, assign, start a timer on, or vote on) a task assigned to one of their
@@ -47,6 +85,13 @@ public interface IProjectAccessPolicy
     /// <see cref="CanAccessTaskAsync"/> unchanged.
     /// </summary>
     Task<bool> CanViewTaskAsync(Guid taskId, Guid actorId, string actorRole, CancellationToken ct = default);
+
+    /// <summary>RBAC port (RB-20): Scope-accepting overload — see <see cref="CanAccessTaskAsync(Guid, Guid, string, Scope?, CancellationToken)"/>'s
+    /// doc comment. The TeamLead/department-head read-only carve-out is gated on Department scope
+    /// standing in for DepartmentHeadRoles — under today's real classification only DepartmentHeadRoles
+    /// ever resolves to Department scope for a permission sharing this mechanism, so this is a faithful
+    /// translation, not a narrowing.</summary>
+    Task<bool> CanViewTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default);
 }
 
 public class ProjectAccessPolicy : IProjectAccessPolicy
@@ -126,6 +171,48 @@ public class ProjectAccessPolicy : IProjectAccessPolicy
 
         // Individual contributors: on the team that owns the project.
         if (project.OwnerTeamId is Guid ownerTeamId)
+        {
+            var actor = await _engineers.GetByIdAsync(actorId, ct);
+            if (actor?.TeamId == ownerTeamId)
+                return true;
+        }
+
+        return false;
+    }
+
+    public async Task<bool> CanAccessProjectAsync(Guid projectId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default)
+    {
+        // A personal-tasks project is its owner's alone — checked first, exactly like the role-based
+        // overload, so nothing below (not even Organisation scope) can short-circuit past it.
+        var project = await _projects.GetByIdAsync(projectId, ct);
+        if (project?.PersonalOwnerId is Guid personalOwnerId)
+            return personalOwnerId == actorId;
+
+        if (scope == Scope.Organisation)
+            return true;
+
+        // An explicit project-member grant, and an assigned task, each apply regardless of scope —
+        // the role-based overload checks these before its role-classification branches, so this must too.
+        if (await _projects.IsMemberAsync(projectId, actorId, ct))
+            return true;
+
+        if (await _tasks.HasAssignedTaskInProjectAsync(actorId, projectId, ct))
+            return true;
+
+        if (scope == Scope.Department)
+            return await IsProjectInActorDepartmentAsync(projectId, actorId, ct)
+                || await _follows.GetAsync(actorId, projectId, ct) is not null;
+
+        // TeamLead's led-team mechanic and the plain-IC own-team match are UNCONDITIONAL in the
+        // role-based overload — reached by any actor not already handled above, with no permission
+        // grant required at all for either leg (neither is gated on resolving Scope.Team: a role with
+        // no seeded grant for this permission at all must still fall through to them, exactly as the
+        // role-based overload's own fall-through does).
+        if (actorRole == Roles.TeamLead)
+            return await IsProjectOwnedByLedTeamAsync(projectId, actorId, ct)
+                || await ProjectHasLedTeamMemberAsync(projectId, actorId, ct);
+
+        if (project?.OwnerTeamId is Guid ownerTeamId)
         {
             var actor = await _engineers.GetByIdAsync(actorId, ct);
             if (actor?.TeamId == ownerTeamId)
@@ -218,6 +305,39 @@ public class ProjectAccessPolicy : IProjectAccessPolicy
         return ic?.TeamId == teamId;
     }
 
+    public async Task<bool> CanAccessTeamAsync(Guid teamId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default)
+    {
+        if (await _teams.GetByIdAsync(teamId, ct) is null)
+            return false;
+
+        if (scope == Scope.Organisation)
+            return true;
+
+        if (scope == Scope.Department)
+        {
+            var actor = await _engineers.GetByIdAsync(actorId, ct);
+            if (actor?.TeamId is not Guid actorTeamId)
+                return true; // head with no team is unscoped (mirrors the role-based overload)
+            var actorTeam = await _teams.GetByIdAsync(actorTeamId, ct);
+            if (actorTeam?.Department is not string department)
+                return true;
+            var team = await _teams.GetByIdAsync(teamId, ct);
+            return team?.Department == department;
+        }
+
+        // TeamLead's led-team mechanic and the plain-IC own-team match are UNCONDITIONAL in the
+        // role-based overload — reached by any actor not already handled above, with no permission
+        // grant required at all for either leg, exactly as the role-based overload's own fall-through.
+        if (actorRole == Roles.TeamLead)
+        {
+            var ledTeam = await DepartmentScope.GetLedTeamAsync(actorId, _teams, ct);
+            return ledTeam is null || ledTeam.Id == teamId;
+        }
+
+        var ic2 = await _engineers.GetByIdAsync(actorId, ct);
+        return ic2?.TeamId == teamId;
+    }
+
     public async Task<bool> CanAccessSprintAsync(Guid sprintId, Guid teamId, Guid actorId, string actorRole, CancellationToken ct = default)
     {
         // Own team / department / global access (covers an engineer's own team's sprints, incl. empty ones).
@@ -265,6 +385,56 @@ public class ProjectAccessPolicy : IProjectAccessPolicy
             return true;
 
         if (actorRole != Roles.TeamLead && !DepartmentHeadRoles.Contains(actorRole))
+            return false;
+
+        var task = await _tasks.GetByIdAsync(taskId, ct);
+        if (task?.AssigneeId is not Guid assigneeId)
+            return false;
+
+        var assignee = await _engineers.GetByIdAsync(assigneeId, ct);
+        if (assignee?.TeamId is not Guid assigneeTeamId)
+            return false;
+
+        if (actorRole == Roles.TeamLead)
+        {
+            var ledTeam = await DepartmentScope.GetLedTeamAsync(actorId, _teams, ct);
+            return ledTeam?.Id == assigneeTeamId;
+        }
+
+        var actor = await _engineers.GetByIdAsync(actorId, ct);
+        if (actor?.TeamId is not Guid actorTeamId)
+            return false;
+
+        var actorTeam = await _teams.GetByIdAsync(actorTeamId, ct);
+        var assigneeTeam = await _teams.GetByIdAsync(assigneeTeamId, ct);
+        return actorTeam?.Department is not null && actorTeam.Department == assigneeTeam?.Department;
+    }
+
+    public async Task<bool> CanAccessTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default)
+    {
+        var task = await _tasks.GetByIdAsync(taskId, ct);
+        if (task is null)
+            return false;
+
+        if (task.AssigneeId == actorId || await CanAccessProjectAsync(task.ProjectId, actorId, actorRole, scope, ct))
+            return true;
+
+        if (task.AssigneeId is null && task.ParentTaskId is Guid parentTaskId)
+        {
+            var parent = await _tasks.GetByIdAsync(parentTaskId, ct);
+            if (parent?.AssigneeId == actorId)
+                return true;
+        }
+
+        return false;
+    }
+
+    public async Task<bool> CanViewTaskAsync(Guid taskId, Guid actorId, string actorRole, Scope? scope, CancellationToken ct = default)
+    {
+        if (await CanAccessTaskAsync(taskId, actorId, actorRole, scope, ct))
+            return true;
+
+        if (actorRole != Roles.TeamLead && scope != Scope.Department)
             return false;
 
         var task = await _tasks.GetByIdAsync(taskId, ct);

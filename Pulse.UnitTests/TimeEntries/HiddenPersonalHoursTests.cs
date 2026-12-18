@@ -1,6 +1,7 @@
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.TimeEntries.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.TimeEntries;
 using FluentAssertions;
@@ -17,6 +18,7 @@ public class HiddenPersonalHoursTests
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IProjectRepository> _projects = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     private static readonly DateOnly Monday = new(2026, 9, 28);
     private static readonly DateOnly Sunday = new(2026, 10, 4);
@@ -45,10 +47,15 @@ public class HiddenPersonalHoursTests
         _projects.Setup(r => r.GetNamesByIdsAsync(It.IsAny<IReadOnlyList<Guid>>(), default)).ReturnsAsync(new Dictionary<Guid, string>());
         _projects.Setup(r => r.GetCodesByIdsAsync(It.IsAny<IReadOnlyList<Guid>>(), default)).ReturnsAsync(new Dictionary<Guid, string>());
         _projects.Setup(r => r.GetPersonalProjectIdsAsync(It.IsAny<IReadOnlyList<Guid>>(), default)).ReturnsAsync(new HashSet<Guid>());
+        // Every role exercised in this file (Executive/HR/Accountant/HeadOfPmo) resolves time.view at
+        // Organisation scope — this file is about the hidden-personal-hours behavior, not scope
+        // resolution itself (that's GetTimeEntrySummaryQueryTests's job), so any caller id does.
+        _roleAccess.Setup(r => r.ResolveAsync(It.IsAny<Guid>(), default))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["time.view"] = Scope.Organisation });
     }
 
     private Task<Pulse.Application.Common.ServiceResult<TimeEntrySummaryDto>> Summary(string role) =>
-        new GetTimeEntrySummaryHandler(_timeEntries.Object, _engineers.Object, _teams.Object, _projects.Object)
+        new GetTimeEntrySummaryHandler(_timeEntries.Object, _engineers.Object, _teams.Object, _projects.Object, _roleAccess.Object)
             .Handle(new GetTimeEntrySummaryQuery(Monday, role, Guid.NewGuid()), default);
 
     private Task<Pulse.Application.Common.ServiceResult<ProjectTimeActivityDto>> Activity(string role, string kind)
@@ -61,7 +68,7 @@ public class HiddenPersonalHoursTests
                 (TimeEntry.Log(_owner.Id, Monday, TimeEntryCategory.Task, _hiddenTaskId, null, 2m, null), null),
                 (TimeEntry.Log(_owner.Id, Monday, TimeEntryCategory.Meeting, null, null, 1m, null), null),
             });
-        return new GetProjectTimeActivityHandler(_timeEntries.Object, _engineers.Object, _teams.Object, _projects.Object)
+        return new GetProjectTimeActivityHandler(_timeEntries.Object, _engineers.Object, _teams.Object, _projects.Object, _roleAccess.Object)
             .Handle(new GetProjectTimeActivityQuery(Guid.NewGuid(), role, kind, null, Monday, Sunday), default);
     }
 

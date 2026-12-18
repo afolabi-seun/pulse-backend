@@ -1,6 +1,7 @@
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.Teams;
 using FluentAssertions;
@@ -21,15 +22,19 @@ public class LoanTaskHandlerTests
     private readonly Mock<IRealtimeNotifier> _realtime = new();
     private readonly Mock<IEmailQueue> _emailQueue = new();
     private readonly Mock<IAppSettings> _settings = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public LoanTaskHandlerTests()
     {
         _settings.Setup(s => s.AppBaseUrl).Returns("https://pulse.test");
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["tasks.loan"] = Scope.Team });
     }
 
     private LoanTaskHandler CreateHandler() =>
         new(_tasks.Object, _engineers.Object, _teams.Object, _audit.Object, _escalationEvents.Object, _projects.Object,
-            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object);
+            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object, _roleAccess.Object);
 
     [Fact]
     public async Task Rejects_loaning_a_QA_task_to_a_non_QA_engineer()

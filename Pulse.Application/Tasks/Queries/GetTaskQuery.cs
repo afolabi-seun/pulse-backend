@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Queries;
@@ -15,9 +16,10 @@ public class GetTaskHandler : IRequestHandler<GetTaskQuery, ServiceResult<TaskDt
     private readonly ITeamRepository _teams;
     private readonly ISubtaskRepository _subtasks;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetTaskHandler(ITaskRepository tasks, IProjectRepository projects, IEngineerRepository engineers,
-        ITeamRepository teams, ISubtaskRepository subtasks, IProjectAccessPolicy access)
+        ITeamRepository teams, ISubtaskRepository subtasks, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _projects = projects;
@@ -25,6 +27,7 @@ public class GetTaskHandler : IRequestHandler<GetTaskQuery, ServiceResult<TaskDt
         _teams = teams;
         _subtasks = subtasks;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskDto>> Handle(GetTaskQuery query, CancellationToken ct)
@@ -41,10 +44,14 @@ public class GetTaskHandler : IRequestHandler<GetTaskQuery, ServiceResult<TaskDt
 
         // Executive/HR/Accountant bypass the shared, write-coupled ProjectAccessPolicy here — see the
         // matching comment in GetProjectQuery.
-        var allowed = Roles.IsOrgReadOnlyViewer(query.ActorRole)
-            || await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, ct);
-        if (!allowed)
-            return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        if (!Roles.IsOrgReadOnlyViewer(query.ActorRole))
+        {
+            // RBAC port (RB-20): resolved "tasks.view" permission+scope, not a role-name allowlist.
+            var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+            var scope = resolved.TryGetValue("tasks.view", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, scope, ct))
+                return ServiceResult<TaskDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        }
 
         var project = await _projects.GetByIdAsync(task.ProjectId, ct);
         var assignee = task.AssigneeId.HasValue ? await _engineers.GetByIdAsync(task.AssigneeId.Value, ct) : null;

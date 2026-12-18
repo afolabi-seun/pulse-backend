@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Queries;
@@ -19,13 +20,16 @@ public class GetTaskDependenciesHandler : IRequestHandler<GetTaskDependenciesQue
     private readonly ITaskRepository _tasks;
     private readonly IProjectRepository _projects;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public GetTaskDependenciesHandler(ITaskDependencyRepository deps, ITaskRepository tasks, IProjectRepository projects, IProjectAccessPolicy access)
+    public GetTaskDependenciesHandler(ITaskDependencyRepository deps, ITaskRepository tasks, IProjectRepository projects,
+        IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _deps  = deps;
         _tasks = tasks;
         _projects = projects;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<TaskLinksDto>> Handle(GetTaskDependenciesQuery query, CancellationToken ct)
@@ -34,10 +38,14 @@ public class GetTaskDependenciesHandler : IRequestHandler<GetTaskDependenciesQue
         if (root is null)
             return ServiceResult<TaskLinksDto>.Fail("NOT_FOUND", $"Task '{query.TaskId}' not found.");
 
-        var allowed = Roles.IsOrgReadOnlyViewer(query.ActorRole)
-            || await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, ct);
-        if (!allowed)
-            return ServiceResult<TaskLinksDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        if (!Roles.IsOrgReadOnlyViewer(query.ActorRole))
+        {
+            // RBAC port (RB-20): resolved "tasks.view" permission+scope, not a role-name allowlist.
+            var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);
+            var scope = resolved.TryGetValue("tasks.view", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanViewTaskAsync(query.TaskId, query.ActorId, query.ActorRole, scope, ct))
+                return ServiceResult<TaskLinksDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        }
 
         var blocking  = await _deps.GetBlockingAsync(query.TaskId, ct);
         var dependents = await _deps.GetDependentsAsync(query.TaskId, ct);

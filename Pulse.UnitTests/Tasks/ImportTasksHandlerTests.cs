@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
@@ -18,18 +19,22 @@ public class ImportTasksHandlerTests
     private readonly Mock<IEpicRepository> _epics = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public ImportTasksHandlerTests()
     {
         // Default: caller is authorized. The access-check itself is covered by
         // ProjectAccessPolicyTests and the dedicated forbidden-path test below.
         _access
-            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["tasks.create"] = Scope.Organisation });
     }
 
     private ImportTasksHandler CreateHandler() =>
-        new(_tasks.Object, _projects.Object, _engineers.Object, _epics.Object, _audit.Object, _access.Object);
+        new(_tasks.Object, _projects.Object, _engineers.Object, _epics.Object, _audit.Object, _access.Object, _roleAccess.Object);
 
     private PulseTask? _added;
 
@@ -254,7 +259,7 @@ public class ImportTasksHandlerTests
         var project = Project.Create("Alpha");
         SetupProject(project);
         _access
-            .Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var row = new ImportTaskRow(project.Name, "No access", null, null, 0, null, TaskType.Feature, null, null);

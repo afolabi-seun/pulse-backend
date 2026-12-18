@@ -2,6 +2,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Application.Reports.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Teams;
 using FluentAssertions;
@@ -20,6 +21,7 @@ public class GetPmoReportQueryTests
     private readonly Mock<ITimeEntryRepository> _timeEntries = new();
     private readonly Mock<IOverworkOverrideRepository> _overrides = new();
     private readonly Mock<IProjectFollowRepository> _follows = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
     private readonly OverworkSignalsCalculator _calculator = new(new OverworkThresholds());
     private readonly Mock<IDepartmentThresholdRepository> _departmentThresholds = new();
 
@@ -27,9 +29,18 @@ public class GetPmoReportQueryTests
         new(_calculator, _overrides.Object, _departmentThresholds.Object, _teams.Object);
     private readonly OverworkThresholds _thresholds = new();
 
+    public GetPmoReportQueryTests()
+    {
+        // Most tests below exercise HeadOfPmo/ProjectManager — default to Organisation; the
+        // TeamLead-specific tests override this with Team scope.
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["reports.view"] = Scope.Organisation });
+    }
+
     private GetPmoReportHandler CreateHandler() => new(
         _engineers.Object, _tasks.Object, _projects.Object, _teams.Object, _sprints.Object,
-        _checkIns.Object, _timeEntries.Object, _follows.Object, Assessor, _thresholds);
+        _checkIns.Object, _timeEntries.Object, _follows.Object, Assessor, _thresholds, _roleAccess.Object);
 
     private void SetupMinimalData(Team team, Project project)
     {
@@ -106,6 +117,9 @@ public class GetPmoReportQueryTests
         SetupMinimalData(team, project);
         _teams.Setup(r => r.ListAllAsync(default)).ReturnsAsync([team, otherTeam]);
         _engineers.Setup(r => r.GetByIdAsync(lead.Id, default)).ReturnsAsync(lead);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(lead.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["reports.view"] = Scope.Team });
 
         var result = await CreateHandler().Handle(
             new GetPmoReportQuery(Roles.TeamLead, lead.Id), default);
@@ -266,6 +280,9 @@ public class GetPmoReportQueryTests
         SetupMinimalData(team, project);
         _teams.Setup(r => r.ListAllAsync(default)).ReturnsAsync([team]);
         _engineers.Setup(r => r.GetByIdAsync(lead.Id, default)).ReturnsAsync(lead);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(lead.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["reports.view"] = Scope.Team });
         _tasks.Setup(r => r.GetAvgCycleTimeDaysInRangeAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<IReadOnlyList<Guid>>(), default))
             .ReturnsAsync((double?)null);
 
@@ -306,6 +323,9 @@ public class GetPmoReportQueryTests
         SetupMinimalData(team, project);
         _teams.Setup(r => r.ListAllAsync(default)).ReturnsAsync([team]);
         _engineers.Setup(r => r.GetByIdAsync(lead.Id, default)).ReturnsAsync(lead);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(lead.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["reports.view"] = Scope.Team });
         _tasks.Setup(r => r.GetAvgPrApprovalHoursInRangeAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<IReadOnlyList<Guid>>(), default))
             .ReturnsAsync((double?)null);
 

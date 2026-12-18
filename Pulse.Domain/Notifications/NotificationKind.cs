@@ -80,4 +80,7 @@ public static class NotificationKind
     /// <summary>Sent to the engineer a pending PR-approval request is explicitly handed to, e.g.
     /// because the assignee's department head is unavailable. See ReassignPrApproverCommand.</summary>
     public const string PrApprovalReassigned = "pr_approval_reassigned";
+    /// <summary>RB-05: sent to both the role holder and whoever assigned it, 3 days before an
+    /// end-dated RoleAssignment expires. See RoleAssignmentExpiryReminderJob.</summary>
+    public const string RoleAssignmentExpiringSoon = "role_assignment_expiring_soon";
 }

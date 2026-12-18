@@ -11,6 +11,7 @@ using Pulse.Application.Overwork.Queries;
 using Pulse.Application.Reports;
 using Pulse.Application.Reports.Commands;
 using Pulse.Application.Reports.Queries;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -90,7 +91,7 @@ public class ReportsController : ControllerBase
     /// <summary>Returns the consolidated PMO report — team utilization, project health, sprint velocity, check-in compliance, and blocker aging.</summary>
     /// <remarks>Accessible to team leads and above. Head of PMO sees all teams; others see only their own team. Pass ?weekOf=yyyy-MM-dd to retrieve a historical week.</remarks>
     [HttpGet("pmo")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("reports.view", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<PmoReportDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -103,7 +104,7 @@ public class ReportsController : ControllerBase
     /// <summary>Downloads the consolidated PMO report as a CSV file.</summary>
     /// <remarks>Same access as the JSON endpoint above. Pass ?weekOf=yyyy-MM-dd to retrieve a historical week.</remarks>
     [HttpGet("pmo/csv")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("reports.view", Scope.Team)]
     [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -136,7 +137,7 @@ public class ReportsController : ControllerBase
     /// <summary>Returns the weekly team report — auto-computed workstream status, blockers, and KPIs, plus the team lead's saved narrative sections.</summary>
     /// <remarks>Accessible to team leads and above. Team leads see only their own team; Head of PMO/Product must pass teamId. Pass ?weekOf=yyyy-MM-dd to retrieve a historical week.</remarks>
     [HttpGet("weekly")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove)]
+    [RequiresPermission("reports.weekly.view", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<WeeklyReportDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -146,7 +147,7 @@ public class ReportsController : ControllerBase
     /// <summary>Downloads the weekly team report as an editable .docx, filled into the Pulse Weekly Report Template.</summary>
     /// <remarks>Accessible to team leads and above. Team leads see only their own team; Head of PMO/Product must pass teamId.</remarks>
     [HttpGet("weekly/docx")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove)]
+    [RequiresPermission("reports.weekly.view", Scope.Team)]
     [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -164,7 +165,7 @@ public class ReportsController : ControllerBase
     /// <summary>Saves (creates or updates) the narrative sections of the caller's own team's weekly report draft.</summary>
     /// <remarks>Restricted to the team's own team lead. Editing an already-submitted report clears its sign-off.</remarks>
     [HttpPut("weekly/draft")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove)]
+    [RequiresPermission("reports.weekly.edit", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<WeeklyReportDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -176,7 +177,7 @@ public class ReportsController : ControllerBase
     /// <summary>Signs off the caller's own team's weekly report for the given week.</summary>
     /// <remarks>Restricted to the team's own team lead. A draft must exist for that week first.</remarks>
     [HttpPost("weekly/submit")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove)]
+    [RequiresPermission("reports.weekly.edit", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<WeeklyReportDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
