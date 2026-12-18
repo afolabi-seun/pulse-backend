@@ -75,6 +75,7 @@ public static class NotificationCatalog
         new(NotificationKind.AlertRuleTriggered, "Leadership", "Alert triggered", "One of your alert rules fired"),
 
         // Security
+        new(NotificationKind.RoleAssignmentExpiringSoon, "Security", "Role ending soon", "A role you hold, or one you gave someone, ends in three days"),
         new(NotificationKind.PasswordReset, "Security", "Password reset", "A link to reset your password", Mandatory: true),
         new(NotificationKind.AccountLocked, "Security", "Account locked", "Your account was locked after failed sign-ins", Mandatory: true),
     ];

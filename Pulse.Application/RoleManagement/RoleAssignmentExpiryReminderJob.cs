@@ -1,4 +1,5 @@
 using System.Net;
+using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Notifications;
 using Pulse.Domain.Engineers;
