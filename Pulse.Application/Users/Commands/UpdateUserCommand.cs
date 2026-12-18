@@ -8,7 +8,6 @@ namespace Pulse.Application.Users.Commands;
 
 public record UpdateUserCommand(
     Guid UserId,
-    string? Role,
     bool? IsActive,
     bool? UnlockAccount,
     Guid? TeamId,
@@ -18,26 +17,22 @@ public record UpdateUserCommand(
     string? IpAddress) : IRequest<ServiceResult<UserDto>>;
 
 /// <summary>
-/// Partial update of a user account: role change, activate/deactivate, or manual account unlock.
-/// Each field is optional — only supplied fields are applied.
-/// Audit entries are written for role changes and activation state changes.
+/// Partial update of a user account: activate/deactivate, or manual account unlock. Each field is
+/// optional — only supplied fields are applied. Audit entries are written for activation state
+/// changes. RB-04: role changes live in their own commands - see GiveRoleCommand/RemoveRoleCommand -
+/// since a person can hold several roles at once, "update the role" no longer means anything here.
 /// </summary>
 public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResult<UserDto>>
 {
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository _teams;
     private readonly IAuditLogRepository _audit;
-    private readonly IRealtimeNotifier _realtime;
-    private readonly IRoleAssignmentSync _roleAssignments;
 
-    public UpdateUserHandler(IEngineerRepository engineers, ITeamRepository teams, IAuditLogRepository audit,
-        IRealtimeNotifier realtime, IRoleAssignmentSync roleAssignments)
+    public UpdateUserHandler(IEngineerRepository engineers, ITeamRepository teams, IAuditLogRepository audit)
     {
         _engineers = engineers;
         _teams = teams;
         _audit = audit;
-        _realtime = realtime;
-        _roleAssignments = roleAssignments;
     }
 
     public async Task<ServiceResult<UserDto>> Handle(UpdateUserCommand cmd, CancellationToken ct)
@@ -57,17 +52,8 @@ public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResul
             return ServiceResult<UserDto>.Fail("BUSINESS_RULE_VIOLATION",
                 "A discipline is required for a QA engineer — set one along with this change.");
 
-        var roleChanged = cmd.Role is not null && cmd.Role != engineer.Role;
-
         try
         {
-            if (roleChanged)
-            {
-                engineer.UpdateRole(cmd.Role!);
-                await _audit.LogAsync("USER_ROLE_CHANGED", cmd.ActorId, cmd.IpAddress,
-                    $"User {cmd.UserId} role → {cmd.Role}", ct);
-            }
-
             if (cmd.IsActive.HasValue)
             {
                 if (cmd.IsActive.Value && !engineer.IsActive)
@@ -113,15 +99,6 @@ public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResul
         }
 
         await _engineers.SaveChangesAsync(ct);
-
-        if (roleChanged)
-        {
-            await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, cmd.Role!, cmd.ActorId, ct);
-
-            // Fire after the save commits — an already-connected client re-fetches GET /auth/me on
-            // this event, so it should only fire once the new role is actually persisted.
-            await _realtime.SendRoleChangedAsync(cmd.UserId, ct);
-        }
 
         return ServiceResult<UserDto>.Ok(UserDto.From(engineer));
     }

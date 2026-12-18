@@ -57,7 +57,7 @@ public class BootstrapHandler : IRequestHandler<BootstrapCommand, ServiceResult<
 
         await _refreshTokens.AddAsync(refreshToken, ct);
         await _engineers.SaveChangesAsync(ct);
-        await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, Roles.HeadOfRnD, assignedById: null, ct);
+        await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, Roles.HeadOfRnD, assignedById: null, endDate: null, ct);
         await _audit.LogAsync("BOOTSTRAP", engineer.Id, cmd.IpAddress,
             $"First account created: {engineer.Email}", ct);
 

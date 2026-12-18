@@ -15,6 +15,7 @@ public class RoleAssignmentConfiguration : IEntityTypeConfiguration<RoleAssignme
         builder.Property(a => a.RoleId).HasColumnName("role_id").IsRequired();
         builder.Property(a => a.EndDate).HasColumnName("end_date");
         builder.Property(a => a.AssignedById).HasColumnName("assigned_by_id");
+        builder.Property(a => a.ExpiryReminderSentAt).HasColumnName("expiry_reminder_sent_at");
         builder.Property(a => a.CreatedAt).HasColumnName("created_at").IsRequired();
 
         builder.HasIndex(a => a.EngineerId).HasDatabaseName("ix_role_assignments_engineer_id");

@@ -6,16 +6,15 @@ using Moq;
 
 namespace Pulse.UnitTests.Users;
 
+// RB-04: role changes moved to their own commands - see GiveRoleHandlerTests/RemoveRoleHandlerTests
+// for the coverage this file used to carry (push-on-change, no-op-on-same-role, invalid-role-rejected).
 public class UpdateUserHandlerTests
 {
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
-    private readonly Mock<IRealtimeNotifier> _realtime = new();
-    private readonly Mock<IRoleAssignmentSync> _roleAssignments = new();
 
-    private UpdateUserHandler CreateHandler() =>
-        new(_engineers.Object, _teams.Object, _audit.Object, _realtime.Object, _roleAssignments.Object);
+    private UpdateUserHandler CreateHandler() => new(_engineers.Object, _teams.Object, _audit.Object);
 
     private Engineer SeedEngineer(string role = Roles.Engineer)
     {
@@ -25,56 +24,58 @@ public class UpdateUserHandlerTests
     }
 
     [Fact]
-    public async Task Role_change_pushes_role_changed_to_the_target_user()
+    public async Task Deactivating_an_active_engineer_logs_and_saves()
     {
-        var engineer = SeedEngineer(Roles.Engineer);
+        var engineer = SeedEngineer();
         var actorId = Guid.NewGuid();
 
         var result = await CreateHandler().Handle(
-            new UpdateUserCommand(engineer.Id, Roles.TeamLead, null, null, null, null, null, actorId, null), default);
+            new UpdateUserCommand(engineer.Id, false, null, null, null, null, actorId, null), default);
 
         result.IsSuccess.Should().BeTrue();
-        _realtime.Verify(r => r.SendRoleChangedAsync(engineer.Id, default), Times.Once);
+        engineer.IsActive.Should().BeFalse();
+        _audit.Verify(a => a.LogAsync("USER_DEACTIVATED", actorId, It.IsAny<string?>(), It.IsAny<string>(), default), Times.Once);
+        _engineers.Verify(e => e.SaveChangesAsync(default), Times.Once);
     }
 
     [Fact]
-    public async Task Setting_role_to_the_same_value_does_not_push()
+    public async Task Reactivating_an_inactive_engineer_logs_and_saves()
     {
-        var engineer = SeedEngineer(Roles.Engineer);
+        var engineer = SeedEngineer();
+        engineer.Deactivate();
         var actorId = Guid.NewGuid();
 
         var result = await CreateHandler().Handle(
-            new UpdateUserCommand(engineer.Id, Roles.Engineer, null, null, null, null, null, actorId, null), default);
+            new UpdateUserCommand(engineer.Id, true, null, null, null, null, actorId, null), default);
 
         result.IsSuccess.Should().BeTrue();
-        _realtime.Verify(r => r.SendRoleChangedAsync(It.IsAny<Guid>(), default), Times.Never);
+        engineer.IsActive.Should().BeTrue();
+        _audit.Verify(a => a.LogAsync("USER_REACTIVATED", actorId, It.IsAny<string?>(), It.IsAny<string>(), default), Times.Once);
     }
 
     [Fact]
-    public async Task Update_with_no_role_field_does_not_push()
+    public async Task Setting_is_qa_without_a_discipline_fails()
     {
-        var engineer = SeedEngineer(Roles.Engineer);
+        var engineer = SeedEngineer();
         var actorId = Guid.NewGuid();
 
         var result = await CreateHandler().Handle(
-            new UpdateUserCommand(engineer.Id, null, true, null, null, null, null, actorId, null), default);
-
-        result.IsSuccess.Should().BeTrue();
-        _realtime.Verify(r => r.SendRoleChangedAsync(It.IsAny<Guid>(), default), Times.Never);
-    }
-
-    [Fact]
-    public async Task Invalid_role_fails_before_saving_and_does_not_push()
-    {
-        var engineer = SeedEngineer(Roles.Engineer);
-        var actorId = Guid.NewGuid();
-
-        var result = await CreateHandler().Handle(
-            new UpdateUserCommand(engineer.Id, "not_a_real_role", null, null, null, null, null, actorId, null), default);
+            new UpdateUserCommand(engineer.Id, null, null, null, true, null, actorId, null), default);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("BUSINESS_RULE_VIOLATION");
-        _engineers.Verify(r => r.SaveChangesAsync(default), Times.Never);
-        _realtime.Verify(r => r.SendRoleChangedAsync(It.IsAny<Guid>(), default), Times.Never);
+        _engineers.Verify(e => e.SaveChangesAsync(default), Times.Never);
+    }
+
+    [Fact]
+    public async Task Returns_NOT_FOUND_for_an_unknown_user()
+    {
+        _engineers.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), default)).ReturnsAsync((Engineer?)null);
+
+        var result = await CreateHandler().Handle(
+            new UpdateUserCommand(Guid.NewGuid(), true, null, null, null, null, Guid.NewGuid(), null), default);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("NOT_FOUND");
     }
 }

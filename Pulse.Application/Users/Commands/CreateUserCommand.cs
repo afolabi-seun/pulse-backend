@@ -93,7 +93,7 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
             // The check above only sees the caller's own organization; the email belongs to someone in another.
             return ServiceResult<UserDto>.Fail("CONFLICT", $"A user with email '{cmd.Email}' already exists.");
         }
-        await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, cmd.Role, cmd.ActorId, ct);
+        await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, cmd.Role, cmd.ActorId, endDate: null, ct);
 
         ActivationInvite.Send(_emailQueue, _settings, cmd.Name, cmd.Email, rawToken);
 

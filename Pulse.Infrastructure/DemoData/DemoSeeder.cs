@@ -76,7 +76,7 @@ public sealed class DemoSeeder(PulseDbContext db, IPasswordHasher hasher, IRoleA
         db.Engineers.AddRange(engineers);
         await db.SaveChangesAsync(ct);
         foreach (var e in engineers)
-            await roleAssignments.EnsureAssignedAsync(e.Id, e.OrganizationId, e.Role, assignedById: null, ct);
+            await roleAssignments.EnsureAssignedAsync(e.Id, e.OrganizationId, e.Role, assignedById: null, endDate: null, ct);
 
         // ── 3. Teams ─────────────────────────────────────────────────────────────
         var platform = Team.Create("Platform Team", carol.Id);

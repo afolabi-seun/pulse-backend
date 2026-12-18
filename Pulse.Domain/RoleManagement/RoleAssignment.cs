@@ -17,6 +17,10 @@ public class RoleAssignment : Entity
     /// <summary>The last day this assignment grants access, inclusive. Null means no expiry.</summary>
     public DateOnly? EndDate { get; private set; }
     public Guid? AssignedById { get; private set; }
+    /// <summary>RB-05: set once RoleAssignmentExpiryReminderJob has sent the 3-day warning, so it's
+    /// never sent twice - same single-timestamp idempotency shape as other reminder fields in this
+    /// codebase.</summary>
+    public DateTime? ExpiryReminderSentAt { get; private set; }
 
     private RoleAssignment() { }
 
@@ -24,6 +28,8 @@ public class RoleAssignment : Entity
         new() { EngineerId = engineerId, RoleId = roleId, EndDate = endDate, AssignedById = assignedById };
 
     public void SetEndDate(DateOnly? endDate) => EndDate = endDate;
+
+    public void MarkExpiryReminderSent(DateTime at) => ExpiryReminderSentAt = at;
 
     /// <summary>True while this assignment still grants access — no end date, or today is on or
     /// before it.</summary>

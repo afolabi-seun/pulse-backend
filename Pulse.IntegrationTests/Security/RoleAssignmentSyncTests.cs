@@ -56,24 +56,24 @@ public class RoleAssignmentSyncTests : IntegrationTestBase, IClassFixture<PulseW
     }
 
     [Fact]
-    public async Task A_role_change_ends_the_old_assignment_and_starts_a_new_one()
+    public async Task Giving_a_second_role_adds_it_alongside_the_existing_one_rather_than_replacing_it()
     {
+        // RB-04: role changes no longer go through PATCH /users/{id} (that field was removed - see
+        // GiveRoleCommand/RemoveRoleCommand) - EnsureAssignedAsync itself is purely additive now.
         var email = $"ras_rolechange_{Guid.NewGuid():N}@pulse.io";
         var engineer = await SeedEngineerAsync(email, Roles.Engineer);
         var pmo = await SeedEngineerAsync($"ras_pmo_{Guid.NewGuid():N}@pulse.io", Roles.HeadOfPmo);
         var client = await AuthenticatedClientAsync(pmo.Email);
 
-        var response = await client.PatchAsJsonAsync($"/api/v1/users/{engineer.Id}", new { role = Roles.TeamLead });
+        var response = await client.PostAsJsonAsync($"/api/v1/users/{engineer.Id}/roles", new { role = Roles.TeamLead });
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
 
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var assignments = await db.RoleAssignments.Where(a => a.EngineerId == engineer.Id).ToListAsync();
 
-        assignments.Should().HaveCount(2, "the old Engineer assignment ends, and a new TeamLead one starts");
-        assignments.Should().ContainSingle(a => a.EndDate != null && a.EndDate < today, "the superseded assignment must be ended, not deleted");
-        assignments.Should().ContainSingle(a => a.EndDate == null, "exactly one assignment is active at a time");
+        assignments.Should().HaveCount(2, "giving a new role is additive - the original Engineer assignment is untouched");
+        assignments.Should().OnlyContain(a => a.EndDate == null, "both roles are active at once, neither superseded");
     }
 
     [Fact]

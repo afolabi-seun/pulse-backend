@@ -185,7 +185,7 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
 
         foreach (var (engineer, rawToken) in toCreate)
         {
-            await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, engineer.Role, cmd.ActorId, ct);
+            await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, engineer.Role, cmd.ActorId, endDate: null, ct);
 
             var activationLink = $"{_settings.AppBaseUrl}/reset-password?token={Uri.EscapeDataString(rawToken)}";
             var body = $"""

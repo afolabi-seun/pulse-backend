@@ -29,4 +29,21 @@ public class RoleAccessResolver : IRoleAccessResolver
 
         return RolePermissionResolver.Resolve(roles);
     }
+
+    public async Task<IReadOnlySet<string>> GetActiveRoleNamesAsync(Guid engineerId, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var activeRoleIds = await _db.RoleAssignments
+            .Where(a => a.EngineerId == engineerId && (a.EndDate == null || a.EndDate >= today))
+            .Select(a => a.RoleId)
+            .ToListAsync(ct);
+
+        if (activeRoleIds.Count == 0) return new HashSet<string>();
+
+        return (await _db.Roles
+                .Where(r => activeRoleIds.Contains(r.Id) && r.IsActive)
+                .Select(r => r.Name)
+                .ToListAsync(ct))
+            .ToHashSet();
+    }
 }

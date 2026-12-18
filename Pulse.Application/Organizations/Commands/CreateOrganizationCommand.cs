@@ -98,7 +98,7 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
         {
             return ServiceResult<CreatedOrganizationDto>.Fail("CONFLICT", $"An account with email '{adminEmail}' already exists.");
         }
-        await _roleAssignments.EnsureAssignedAsync(admin.Id, organization.Id, admin.Role, assignedById: null, ct);
+        await _roleAssignments.EnsureAssignedAsync(admin.Id, organization.Id, admin.Role, assignedById: null, endDate: null, ct);
 
         ActivationInvite.Send(_emailQueue, _settings, admin.Name, admin.Email, rawToken, organization.Name);
         await _audit.LogAsync("ORGANIZATION_CREATED", admin.Id, cmd.IpAddress,

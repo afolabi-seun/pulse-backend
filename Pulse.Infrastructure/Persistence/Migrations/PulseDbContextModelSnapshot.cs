@@ -1485,6 +1485,10 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("engineer_id");
 
+                    b.Property<DateTime?>("ExpiryReminderSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expiry_reminder_sent_at");
+
                     b.Property<Guid>("RoleId")
                         .HasColumnType("uuid")
                         .HasColumnName("role_id");

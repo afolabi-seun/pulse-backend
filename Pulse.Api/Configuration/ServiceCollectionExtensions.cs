@@ -230,6 +230,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OverworkDigestJob>();
         services.AddScoped<EscalationDigestJob>();
         services.AddScoped<PausedTaskReminderJob>();
+        services.AddScoped<Pulse.Application.RoleManagement.RoleAssignmentExpiryReminderJob>();
         // Thresholds are per organization: a singleton cache, resolved per request for the caller's org.
         services.AddSingleton<OrganizationThresholdsCache>();
         services.AddScoped<OrganizationThresholdsProvider>();
