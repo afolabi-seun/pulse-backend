@@ -5,6 +5,7 @@ using Pulse.Application.Escalations;
 using Pulse.Application.Estimation;
 using Pulse.Application.Tasks;
 using Pulse.Application.Overwork;
+using Pulse.Application.RoleManagement;
 using Pulse.Application.Vitals;
 using Pulse.Application.TimeEntries;
 using Hangfire;
@@ -73,6 +74,12 @@ public static class HangfireJobRegistrar
             "paused-task-reminder",
             r => r.RunForAllOrganizationsAsync(CancellationToken.None),
             "0 9 * * 1-5");
+
+        // 09:00 daily — RB-05: warns both the holder and the assigner 3 days before an end-dated role expires
+        manager.AddOrUpdate<OrganizationJobRunner<RoleAssignmentExpiryReminderJob>>(
+            "role-assignment-expiry-reminder",
+            r => r.RunForAllOrganizationsAsync(CancellationToken.None),
+            "0 9 * * *");
 
         // 16:00 Friday — weekly reminder for eligible roles who haven't logged any hours this week
         manager.AddOrUpdate<OrganizationJobRunner<TimeEntryReminderJob>>(

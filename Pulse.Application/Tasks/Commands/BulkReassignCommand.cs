@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Tasks.Commands;
@@ -30,6 +31,7 @@ public class BulkReassignHandler : IRequestHandler<BulkReassignCommand, ServiceR
     private readonly IProjectAccessPolicy _access;
     private readonly IProjectRepository _projects;
     private readonly ITeamRepository _teams;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public BulkReassignHandler(
         ITaskRepository tasks,
@@ -40,7 +42,8 @@ public class BulkReassignHandler : IRequestHandler<BulkReassignCommand, ServiceR
         OverworkSignalsCalculator calculator,
         IProjectAccessPolicy access,
         IProjectRepository projects,
-        ITeamRepository teams)
+        ITeamRepository teams,
+        IRoleAccessResolver roleAccess)
     {
         _tasks = tasks;
         _engineers = engineers;
@@ -51,12 +54,18 @@ public class BulkReassignHandler : IRequestHandler<BulkReassignCommand, ServiceR
         _access = access;
         _projects = projects;
         _teams = teams;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<BulkReassignResult>> Handle(BulkReassignCommand command, CancellationToken ct)
     {
         if (command.TaskIds.Count == 0)
             return ServiceResult<BulkReassignResult>.Fail("VALIDATION_ERROR", "At least one task ID is required.");
+
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check —
+        // resolved once, since the actor doesn't change task to task.
+        var resolved = await _roleAccess.ResolveAsync(command.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
 
         var engineer = await _engineers.GetByIdAsync(command.TargetEngineerId, ct);
         if (engineer is null)
@@ -77,7 +86,7 @@ public class BulkReassignHandler : IRequestHandler<BulkReassignCommand, ServiceR
             if (!qaCheck.IsAllowed)
                 return ServiceResult<BulkReassignResult>.Fail(qaCheck.ErrorCode!, qaCheck.ErrorMessage!);
 
-            if (!await _access.CanAccessProjectAsync(task.ProjectId, command.ActorId, command.ActorRole, ct))
+            if (!await _access.CanAccessProjectAsync(task.ProjectId, command.ActorId, command.ActorRole, scope, ct))
                 return ServiceResult<BulkReassignResult>.Fail("FORBIDDEN", $"You do not have access to task '{taskId}'.");
             tasksToReassign.Add(task);
         }

@@ -5,6 +5,7 @@ using Pulse.Application.Projects;
 using Pulse.Application.Tasks.Commands;
 using Pulse.Domain.CheckIns;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
 using Moq;
@@ -26,12 +27,16 @@ public class SendToQaHandlerTests
     private readonly Mock<IEmailQueue> _emailQueue = new();
     private readonly Mock<IAppSettings> _settings = new();
     private readonly Mock<ICheckInRepository> _checkIns = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public SendToQaHandlerTests()
     {
         _access
-            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _projects
             .Setup(p => p.ListMembersAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<ProjectMemberDto>());
@@ -44,7 +49,7 @@ public class SendToQaHandlerTests
 
     private SendToQaHandler CreateHandler() =>
         new(_tasks.Object, _engineers.Object, _projects.Object, _teams.Object, _audit.Object, _access.Object, _thresholds,
-            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object, _checkIns.Object);
+            TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue), _settings.Object, _checkIns.Object, _roleAccess.Object);
 
     private static PulseTask ReadyForQaTask(Discipline? discipline = null)
     {

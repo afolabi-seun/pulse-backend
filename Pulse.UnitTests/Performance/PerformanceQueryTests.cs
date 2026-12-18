@@ -4,6 +4,7 @@ using Pulse.Application.Overwork;
 using Pulse.Application.Performance.Queries;
 using Pulse.Application.Projects;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using FluentAssertions;
 using Moq;
@@ -98,10 +99,14 @@ public class GetTeamPerformanceHandlerTests
     private readonly Mock<IEscalationEventRepository> _escalationEvents = new();
     private readonly Mock<ICheckInRepository> _checkIns = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
     private OverworkThresholds Thresholds { get; } = new();
 
     public GetTeamPerformanceHandlerTests()
     {
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _tasks
             .Setup(t => t.GetPerformanceStatsAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new TaskPerformanceStats(5, 1, 1, 1, 2.0, 0, 0));
@@ -114,13 +119,13 @@ public class GetTeamPerformanceHandlerTests
     }
 
     private GetTeamPerformanceHandler CreateHandler() =>
-        new(_engineers.Object, _tasks.Object, _escalationEvents.Object, _checkIns.Object, _access.Object, Thresholds);
+        new(_engineers.Object, _tasks.Object, _escalationEvents.Object, _checkIns.Object, _access.Object, Thresholds, _roleAccess.Object);
 
     [Fact]
     public async Task Returns_FORBIDDEN_when_actor_cannot_access_team()
     {
         _access
-            .Setup(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await CreateHandler().Handle(
@@ -137,7 +142,7 @@ public class GetTeamPerformanceHandlerTests
         var e1 = Engineer.Create("Dev One", "one@pulse.io", "pw", Roles.Engineer, 20, 14);
         var e2 = Engineer.Create("Dev Two", "two@pulse.io", "pw", Roles.Engineer, 20, 14);
         _access
-            .Setup(a => a.CanAccessTeamAsync(teamId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTeamAsync(teamId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _engineers
             .Setup(r => r.ListWithWorkloadAsync(null, teamId, default))
@@ -158,7 +163,7 @@ public class GetTeamPerformanceHandlerTests
         var engineer = Engineer.Create("Dev", "dev@pulse.io", "pw", Roles.Engineer, 20, 14);
         var pmOnTeam = Engineer.Create("Pm", "pm@pulse.io", "pw", Roles.ProjectManager, 20, 14);
         _access
-            .Setup(a => a.CanAccessTeamAsync(teamId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTeamAsync(teamId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _engineers
             .Setup(r => r.ListWithWorkloadAsync(null, teamId, default))
@@ -179,7 +184,7 @@ public class GetTeamPerformanceHandlerTests
         Thresholds.ReportingBaseline = today.AddDays(-5);
         var engineer = Engineer.Create("Dev One", "one@pulse.io", "pw", Roles.Engineer, 14, 14);
         _access
-            .Setup(a => a.CanAccessTeamAsync(teamId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTeamAsync(teamId, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _engineers.Setup(r => r.ListWithWorkloadAsync(null, teamId, default)).ReturnsAsync(new[] { (engineer, 0, 0) });
 
@@ -197,7 +202,7 @@ public class GetTeamPerformanceHandlerTests
         // always return false for it — this must never be called for Executive at all.
         var teamId = Guid.NewGuid();
         _access
-            .Setup(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         _engineers
             .Setup(r => r.ListWithWorkloadAsync(null, teamId, default))
@@ -207,7 +212,7 @@ public class GetTeamPerformanceHandlerTests
             new GetTeamPerformanceQuery(teamId, null, Guid.NewGuid(), Roles.Executive), default);
 
         result.IsSuccess.Should().BeTrue();
-        _access.Verify(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _access.Verify(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -216,7 +221,7 @@ public class GetTeamPerformanceHandlerTests
         // Same rationale as Executive above — HR also has no team of its own.
         var teamId = Guid.NewGuid();
         _access
-            .Setup(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         _engineers
             .Setup(r => r.ListWithWorkloadAsync(null, teamId, default))
@@ -226,7 +231,7 @@ public class GetTeamPerformanceHandlerTests
             new GetTeamPerformanceQuery(teamId, null, Guid.NewGuid(), Roles.HR), default);
 
         result.IsSuccess.Should().BeTrue();
-        _access.Verify(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _access.Verify(a => a.CanAccessTeamAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
 
@@ -236,19 +241,23 @@ public class GetProjectPerformanceHandlerTests
     private readonly Mock<ITaskRepository> _tasks = new();
     private readonly Mock<IEscalationEventRepository> _escalationEvents = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public GetProjectPerformanceHandlerTests()
     {
         _access
-            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
         _escalationEvents
             .Setup(e => e.GetEscalatedTaskCountAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(0);
     }
 
     private GetProjectPerformanceHandler CreateHandler() =>
-        new(_projects.Object, _tasks.Object, _escalationEvents.Object, _access.Object);
+        new(_projects.Object, _tasks.Object, _escalationEvents.Object, _access.Object, _roleAccess.Object);
 
     [Fact]
     public async Task Returns_NOT_FOUND_when_project_missing()
@@ -348,7 +357,7 @@ public class GetProjectPerformanceHandlerTests
     {
         var project = Project.Create("Test project");
         _access
-            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         _projects.Setup(r => r.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
         _projects.Setup(r => r.ListMembersAsync(project.Id, default)).ReturnsAsync(Array.Empty<ProjectMemberDto>());
@@ -356,7 +365,7 @@ public class GetProjectPerformanceHandlerTests
         var result = await CreateHandler().Handle(new GetProjectPerformanceQuery(project.Id, Guid.NewGuid(), Roles.Executive), default);
 
         result.IsSuccess.Should().BeTrue();
-        _access.Verify(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _access.Verify(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -364,7 +373,7 @@ public class GetProjectPerformanceHandlerTests
     {
         var project = Project.Create("Test project");
         _access
-            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         _projects.Setup(r => r.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
         _projects.Setup(r => r.ListMembersAsync(project.Id, default)).ReturnsAsync(Array.Empty<ProjectMemberDto>());
@@ -372,6 +381,6 @@ public class GetProjectPerformanceHandlerTests
         var result = await CreateHandler().Handle(new GetProjectPerformanceQuery(project.Id, Guid.NewGuid(), Roles.HR), default);
 
         result.IsSuccess.Should().BeTrue();
-        _access.Verify(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _access.Verify(a => a.CanAccessProjectAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

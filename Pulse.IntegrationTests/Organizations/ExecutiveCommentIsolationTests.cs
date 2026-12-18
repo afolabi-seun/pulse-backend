@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Pulse.Application.Comments;
 using Pulse.Application.Common;
+using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Notifications;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
@@ -21,6 +22,9 @@ public class ExecutiveCommentIsolationTests : IntegrationTestBase, IClassFixture
 {
     public ExecutiveCommentIsolationTests(PulseWebApplicationFactory factory) : base(factory) { }
 
+    /// <summary>For an Engineer, also re-syncs its RoleAssignment to the target org's OWN copy of that
+    /// role — Role/RolePermissionGrant are per-organization, so a resolve made via IRoleAccessResolver
+    /// after the move would otherwise silently find nothing.</summary>
     private async Task MoveToOrganizationAsync(object entity, Guid organizationId)
     {
         using var scope = Factory.Services.CreateScope();
@@ -28,6 +32,12 @@ public class ExecutiveCommentIsolationTests : IntegrationTestBase, IClassFixture
         db.Attach(entity);
         db.Entry(entity).Property("OrganizationId").CurrentValue = organizationId;
         await db.SaveChangesAsync();
+
+        if (entity is Engineer engineer)
+        {
+            var roleAssignments = scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>();
+            await roleAssignments.EnsureAssignedAsync(engineer.Id, organizationId, engineer.Role, assignedById: null);
+        }
     }
 
     [Fact]

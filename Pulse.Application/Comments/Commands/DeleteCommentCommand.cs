@@ -1,6 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
-using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Comments.Commands;
@@ -10,8 +10,13 @@ public record DeleteCommentCommand(Guid CommentId, Guid RequesterId, string Requ
 public class DeleteCommentHandler : IRequestHandler<DeleteCommentCommand, ServiceResult<Unit>>
 {
     private readonly ITaskCommentRepository _comments;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public DeleteCommentHandler(ITaskCommentRepository comments) => _comments = comments;
+    public DeleteCommentHandler(ITaskCommentRepository comments, IRoleAccessResolver roleAccess)
+    {
+        _comments = comments;
+        _roleAccess = roleAccess;
+    }
 
     public async Task<ServiceResult<Unit>> Handle(DeleteCommentCommand request, CancellationToken ct)
     {
@@ -19,12 +24,16 @@ public class DeleteCommentHandler : IRequestHandler<DeleteCommentCommand, Servic
         if (comment is null)
             return ServiceResult<Unit>.Fail("NOT_FOUND", "Comment not found.");
 
-        var isOwner = comment.AuthorId == request.RequesterId;
-        var isLead = request.RequesterRole is Roles.TeamLead or Roles.ProductManager
-            or Roles.ProjectManager || Roles.HeadRoles.Contains(request.RequesterRole);
-
-        if (!isOwner && !isLead)
-            return ServiceResult<Unit>.Fail("FORBIDDEN", "You cannot delete this comment.");
+        // Deleting your OWN comment is an unconditional grant, kept outside the resolved-scope
+        // check entirely — same as every other assignee/author unconditional grant in this codebase.
+        if (comment.AuthorId != request.RequesterId)
+        {
+            // RBAC port (RB-20): resolved "tasks.comment.delete" scope, not a role-name allowlist.
+            var resolved = await _roleAccess.ResolveAsync(request.RequesterId, ct);
+            var scope = resolved.TryGetValue("tasks.comment.delete", out var granted) ? granted : (Scope?)null;
+            if (scope != Scope.Organisation)
+                return ServiceResult<Unit>.Fail("FORBIDDEN", "You cannot delete this comment.");
+        }
 
         await _comments.DeleteAsync(comment, ct);
         await _comments.SaveChangesAsync(ct);

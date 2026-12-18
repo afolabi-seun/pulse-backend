@@ -42,6 +42,10 @@ public class GetFollowedProjectsHandler
 
         // Defense-in-depth: a non-PMO head only sees followed projects their department still staffs,
         // so a stale follow (all dept engineers left) can't keep surfacing another team's project data.
+        // Deliberately NOT ported to resolved projects.follow scope during the RB-20 cutover (see
+        // FollowProjectCommand): this check's own bypass set ({HeadOfPmo, HeadOfProduct}) is narrower
+        // than projects.follow's Organisation tier (which also covers ProjectManager/ProductManager) —
+        // reusing the resolved scope here would widen this re-check, not just swap its mechanism.
         HashSet<Guid>? deptEngineerIds = query.ActorRole is Roles.HeadOfPmo or Roles.HeadOfProduct
             ? null
             : await DepartmentScope.EngineerIdsAsync(query.FollowerId, _engineers, _teams, ct);

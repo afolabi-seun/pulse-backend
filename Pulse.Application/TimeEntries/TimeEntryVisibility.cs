@@ -1,5 +1,5 @@
 using Pulse.Application.Common.Interfaces;
-using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 
 namespace Pulse.Application.TimeEntries;
 
@@ -7,24 +7,26 @@ namespace Pulse.Application.TimeEntries;
 /// Who may view a given engineer's time entries. Mirrors <c>CheckInVisibility</c>: engineers see
 /// only their own; managers/heads see per their scope (PMO/PM/HeadOfProduct: all; department
 /// heads: their department; team leads: their team; Executive/HR/Accountant: all, read-only).
+///
+/// RBAC port (RB-20): driven by the already-resolved "time.view" Scope, not a role-name check.
+/// Unlike ProjectAccessPolicy, there is no role-dependent choice of mechanic once scope is known —
+/// every Team-scope holder (TeamLead and ProductManager alike) is scoped to their OWN
+/// Engineer.TeamId, never a led team — so the caller's role plays no further part here.
 /// </summary>
 public static class TimeEntryVisibility
 {
     public static async Task<bool> CanViewAsync(
-        Guid actorId, string actorRole, Guid targetEngineerId,
+        Guid actorId, Guid targetEngineerId, Scope? scope,
         IEngineerRepository engineers, ITeamRepository teams, CancellationToken ct)
     {
-        if (targetEngineerId == actorId) return true;                 // always your own
-        if (actorRole is Roles.Engineer or Roles.Designer) return false; // individual contributors: own only
-        if (actorRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct) return true; // org-wide
-        // Executive, HR and Accountant review everyone's timesheets, read-only — the same org-wide view
-        // of the Time Summary totals they already have, down to the individual entries.
-        if (Roles.IsOrgReadOnlyViewer(actorRole)) return true;
+        if (targetEngineerId == actorId) return true; // always your own
+        if (scope == Scope.Organisation) return true;
+        if (scope is not (Scope.Team or Scope.Department)) return false;
 
         var target = await engineers.GetByIdAsync(targetEngineerId, ct);
         if (target is null) return false;
 
-        if (Roles.HeadRoles.Contains(actorRole))
+        if (scope == Scope.Department)
         {
             // Department heads: target must be on a team in the same department.
             // A head with no team / no department is unscoped (matches GetTimeEntrySummaryQuery).
@@ -40,8 +42,8 @@ public static class TimeEntryVisibility
             return target.TeamId.HasValue && deptTeamIds.Contains(target.TeamId.Value);
         }
 
-        // Team leads (and anything else that got past the controller gate): same team only.
-        var leadCaller = await engineers.GetByIdAsync(actorId, ct);
-        return leadCaller?.TeamId is not null && leadCaller.TeamId == target.TeamId;
+        // Scope.Team: same team only (the caller's own team, not a led team).
+        var teamCaller = await engineers.GetByIdAsync(actorId, ct);
+        return teamCaller?.TeamId is not null && teamCaller.TeamId == target.TeamId;
     }
 }

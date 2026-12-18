@@ -64,6 +64,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IEngineerRepository, EngineerRepository>();
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IRoleAssignmentSync, RoleAssignmentSync>();
+        services.AddScoped<IRoleAccessResolver, RoleAccessResolver>();
         services.AddScoped<ISlackInstallationRepository, SlackInstallationRepository>();
         services.AddScoped<IGoogleChatLinkCodeRepository, GoogleChatLinkCodeRepository>();
         services.AddScoped<ISlackTokenProvider, SlackTokenProvider>();
@@ -87,6 +90,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IThresholdRepository, ThresholdRepository>();
         services.AddScoped<IDepartmentThresholdRepository, DepartmentThresholdRepository>();
         services.AddScoped<ITeamRepository, TeamRepository>();
+        services.AddScoped<IDepartmentRepository, DepartmentRepository>();
         services.AddScoped<ISprintRepository, SprintRepository>();
         services.AddScoped<IEpicRepository, EpicRepository>();
         services.AddScoped<ITaskDependencyRepository, TaskDependencyRepository>();
@@ -142,7 +146,8 @@ public static class ServiceCollectionExtensions
                 .UseNpgsql(sp.GetRequiredService<IAppSettings>().MigrationConnectionString)
                 .AddInterceptors(new ServiceIdentityConnectionInterceptor())
                 .Options;
-            return new DemoSeeder(new PulseDbContext(options), sp.GetRequiredService<IPasswordHasher>());
+            var seederDb = new PulseDbContext(options);
+            return new DemoSeeder(seederDb, sp.GetRequiredService<IPasswordHasher>(), new RoleAssignmentSync(seederDb));
         });
 
         return services;
@@ -225,6 +230,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OverworkDigestJob>();
         services.AddScoped<EscalationDigestJob>();
         services.AddScoped<PausedTaskReminderJob>();
+        services.AddScoped<Pulse.Application.RoleManagement.RoleAssignmentExpiryReminderJob>();
         // Thresholds are per organization: a singleton cache, resolved per request for the caller's org.
         services.AddSingleton<OrganizationThresholdsCache>();
         services.AddScoped<OrganizationThresholdsProvider>();

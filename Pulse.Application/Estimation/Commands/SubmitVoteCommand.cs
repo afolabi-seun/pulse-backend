@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 
@@ -12,11 +13,13 @@ public class SubmitVoteHandler : IRequestHandler<SubmitVoteCommand, ServiceResul
     private static readonly int[] ValidPoints = [1, 2, 3, 5, 8, 13, 21];
     private readonly IEstimationRepository _estimation;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public SubmitVoteHandler(IEstimationRepository estimation, IProjectAccessPolicy access)
+    public SubmitVoteHandler(IEstimationRepository estimation, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _estimation = estimation;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<Unit>> Handle(SubmitVoteCommand request, CancellationToken ct)
@@ -24,7 +27,10 @@ public class SubmitVoteHandler : IRequestHandler<SubmitVoteCommand, ServiceResul
         if (!ValidPoints.Contains(request.Points))
             return ServiceResult<Unit>.Fail("INVALID_POINTS", $"Points must be one of: {string.Join(", ", ValidPoints)}.");
 
-        if (!await _access.CanAccessTaskAsync(request.TaskId, request.VoterId, request.ActorRole, ct))
+        // RBAC port (RB-20): resolved "estimation.vote" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(request.VoterId, ct);
+        var scope = resolved.TryGetValue("estimation.vote", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessTaskAsync(request.TaskId, request.VoterId, request.ActorRole, scope, ct))
             return ServiceResult<Unit>.Fail("FORBIDDEN", "You do not have access to this task.");
 
         var session = await _estimation.GetSessionAsync(request.TaskId, ct);

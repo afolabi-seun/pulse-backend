@@ -6,8 +6,8 @@ using Pulse.Api.Common;
 using Pulse.Application.Automations;
 using Pulse.Application.Automations.Commands;
 using Pulse.Application.Automations.Queries;
-using Pulse.Application.Auth;
 using Pulse.Application.Common;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,7 +22,7 @@ namespace Pulse.Api.Controllers;
 [Route("api/v{version:apiVersion}/automation-rules")]
 [Tags("Automation Rules")]
 [EngineerAuth]
-[RequiresCapability(CapabilityRegistry.TeamLeadOrAbove)]
+[RequiresPermission("automations.manage", Scope.Own)]
 public class AutomationRulesController : ControllerBase
 {
     private readonly IMediator _mediator;

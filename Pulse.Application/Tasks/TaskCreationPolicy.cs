@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Tasks;
 
@@ -43,7 +44,7 @@ public record TaskCreationInput(
 public static class TaskCreationPolicy
 {
     public static async Task<ServiceResult<PulseTask>> ValidateAndBuildAsync(
-        TaskCreationInput input, IProjectRepository projects, IProjectAccessPolicy access, CancellationToken ct)
+        TaskCreationInput input, IProjectRepository projects, IProjectAccessPolicy access, Scope? scope, CancellationToken ct)
     {
         var project = await projects.GetByIdAsync(input.ProjectId, ct);
         if (project is null || project.Status == ProjectStatus.Archived)
@@ -51,8 +52,10 @@ public static class TaskCreationPolicy
         if (project.Status == ProjectStatus.Paused)
             return ServiceResult<PulseTask>.Fail("BUSINESS_RULE_VIOLATION", "This project is paused — cannot add tasks to it.");
 
-        // Department heads may only create tasks in projects they can access; PM/PMO are global.
-        if (!await access.CanAccessProjectAsync(input.ProjectId, input.ActorId, input.ActorRole, ct))
+        // RBAC port (RB-20): resolved "tasks.create" permission+scope, not a role-name check — the
+        // caller has already resolved this (and folded in the OverworkThresholds.EngineersCanCreateTasks
+        // runtime fallback, where applicable) before calling in.
+        if (!await access.CanAccessProjectAsync(input.ProjectId, input.ActorId, input.ActorRole, scope, ct))
             return ServiceResult<PulseTask>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         // A due date is only mandatory once the task has enough shape to be scheduled — an

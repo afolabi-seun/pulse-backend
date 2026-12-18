@@ -2,6 +2,7 @@ using Pulse.Application.Auth;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Estimation.Queries;
@@ -16,8 +17,10 @@ public class GetEstimationHandler : IRequestHandler<GetEstimationQuery, ServiceR
     private readonly ITaskRepository _tasks;
     private readonly IProjectAccessPolicy _access;
     private readonly IProjectRepository _projects;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public GetEstimationHandler(IEstimationRepository estimation, IEngineerRepository engineers, ITeamRepository teams, ITaskRepository tasks, IProjectAccessPolicy access, IProjectRepository projects)
+    public GetEstimationHandler(IEstimationRepository estimation, IEngineerRepository engineers, ITeamRepository teams, ITaskRepository tasks,
+        IProjectAccessPolicy access, IProjectRepository projects, IRoleAccessResolver roleAccess)
     {
         _estimation = estimation;
         _engineers = engineers;
@@ -25,12 +28,19 @@ public class GetEstimationHandler : IRequestHandler<GetEstimationQuery, ServiceR
         _tasks = tasks;
         _access = access;
         _projects = projects;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<EstimationDto>> Handle(GetEstimationQuery request, CancellationToken ct)
     {
-        if (!Roles.IsOrgReadOnlyViewer(request.ActorRole) && !await _access.CanViewTaskAsync(request.TaskId, request.ActorId, request.ActorRole, ct))
-            return ServiceResult<EstimationDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        if (!Roles.IsOrgReadOnlyViewer(request.ActorRole))
+        {
+            // RBAC port (RB-20): resolved "tasks.view" permission+scope, not a role-name allowlist.
+            var resolved = await _roleAccess.ResolveAsync(request.ActorId, ct);
+            var scope = resolved.TryGetValue("tasks.view", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanViewTaskAsync(request.TaskId, request.ActorId, request.ActorRole, scope, ct))
+                return ServiceResult<EstimationDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        }
 
         var session = await _estimation.GetSessionAsync(request.TaskId, ct);
         if (session is null)

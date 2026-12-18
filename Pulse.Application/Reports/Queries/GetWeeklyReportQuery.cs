@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Reports.Queries;
@@ -23,6 +24,7 @@ public class GetWeeklyReportHandler : IRequestHandler<GetWeeklyReportQuery, Serv
     private readonly IProjectAccessPolicy _access;
     private readonly EngineerWorkloadAssessor _assessor;
     private readonly OverworkThresholds _thresholds;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetWeeklyReportHandler(
         IEngineerRepository engineers,
@@ -34,7 +36,8 @@ public class GetWeeklyReportHandler : IRequestHandler<GetWeeklyReportQuery, Serv
         IWeeklyReportRepository weeklyReports,
         IProjectAccessPolicy access,
         EngineerWorkloadAssessor assessor,
-        OverworkThresholds thresholds)
+        OverworkThresholds thresholds,
+        IRoleAccessResolver roleAccess)
     {
         _engineers = engineers;
         _teams = teams;
@@ -46,11 +49,15 @@ public class GetWeeklyReportHandler : IRequestHandler<GetWeeklyReportQuery, Serv
         _access = access;
         _assessor = assessor;
         _thresholds = thresholds;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<WeeklyReportDto>> Handle(GetWeeklyReportQuery query, CancellationToken ct)
     {
-        var teamResult = await WeeklyReportAssembler.ResolveTeamAsync(query.CallerId, query.CallerRole, query.TeamId, _engineers, _access, ct);
+        // RBAC port (RB-20): resolved "reports.weekly.view" permission+scope, not a role-name check.
+        var resolved = await _roleAccess.ResolveAsync(query.CallerId, ct);
+        var scope = resolved.TryGetValue("reports.weekly.view", out var granted) ? granted : (Scope?)null;
+        var teamResult = await WeeklyReportAssembler.ResolveTeamAsync(query.CallerId, query.CallerRole, query.TeamId, scope, _engineers, _access, ct);
         if (!teamResult.IsSuccess)
             return ServiceResult<WeeklyReportDto>.Fail(teamResult.ErrorCode!, teamResult.ErrorMessage!);
 

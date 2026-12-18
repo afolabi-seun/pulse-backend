@@ -4,6 +4,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Notifications;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using MediatR;
 
@@ -20,6 +21,7 @@ public class AddCommentHandler : IRequestHandler<AddCommentCommand, ServiceResul
     private readonly IProjectRepository _projects;
     private readonly INotificationDispatcher _notify;
     private readonly IAppSettings _settings;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public AddCommentHandler(
         ITaskCommentRepository comments,
@@ -28,7 +30,8 @@ public class AddCommentHandler : IRequestHandler<AddCommentCommand, ServiceResul
         ITaskRepository tasks,
         IProjectRepository projects,
         INotificationDispatcher notify,
-        IAppSettings settings)
+        IAppSettings settings,
+        IRoleAccessResolver roleAccess)
     {
         _comments = comments;
         _engineers = engineers;
@@ -37,6 +40,7 @@ public class AddCommentHandler : IRequestHandler<AddCommentCommand, ServiceResul
         _projects = projects;
         _notify = notify;
         _settings = settings;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<CommentDto>> Handle(AddCommentCommand request, CancellationToken ct)
@@ -60,8 +64,14 @@ public class AddCommentHandler : IRequestHandler<AddCommentCommand, ServiceResul
             if (project?.PersonalOwnerId is not null)
                 return ServiceResult<CommentDto>.Fail("FORBIDDEN", "You do not have access to this task.");
         }
-        else if (!await _access.CanAccessTaskAsync(request.TaskId, request.AuthorId, request.ActorRole, ct))
-            return ServiceResult<CommentDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        else
+        {
+            // RBAC port (RB-20): resolved "tasks.comment" permission+scope, not a role-name allowlist.
+            var resolved = await _roleAccess.ResolveAsync(request.AuthorId, ct);
+            var scope = resolved.TryGetValue("tasks.comment", out var granted) ? granted : (Scope?)null;
+            if (!await _access.CanAccessTaskAsync(request.TaskId, request.AuthorId, request.ActorRole, scope, ct))
+                return ServiceResult<CommentDto>.Fail("FORBIDDEN", "You do not have access to this task.");
+        }
 
         var author = await _engineers.GetByIdAsync(request.AuthorId, ct);
         if (author is null)

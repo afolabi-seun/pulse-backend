@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Overwork;
 using Pulse.Application.Reports.Queries;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Reports;
 using Pulse.Domain.Tasks;
@@ -23,6 +24,7 @@ public class GetWeeklyReportQueryTests
     private readonly Mock<IOverworkOverrideRepository> _overrides = new();
     private readonly Mock<IWeeklyReportRepository> _weeklyReports = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
     private readonly OverworkSignalsCalculator _calculator = new(new OverworkThresholds());
     private readonly Mock<IDepartmentThresholdRepository> _departmentThresholds = new();
 
@@ -30,9 +32,24 @@ public class GetWeeklyReportQueryTests
         new(_calculator, _overrides.Object, _departmentThresholds.Object, _teams.Object);
     private readonly OverworkThresholds _thresholds = new();
 
+    public GetWeeklyReportQueryTests()
+    {
+        // Default: Organisation scope — matches every test in this file that exercises HeadOfPmo
+        // with a fresh, never-elsewhere-checked actor id. Tests for TeamLead/department heads
+        // override this with their own specific actorId below.
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["reports.weekly.view"] = Scope.Organisation });
+    }
+
+    private void ResolveScopeFor(Guid actorId, Scope scope) =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(actorId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["reports.weekly.view"] = scope });
+
     private GetWeeklyReportHandler CreateHandler() => new(
         _engineers.Object, _teams.Object, _projects.Object, _tasks.Object,
-        _checkIns.Object, _timeEntries.Object, _weeklyReports.Object, _access.Object, Assessor, _thresholds);
+        _checkIns.Object, _timeEntries.Object, _weeklyReports.Object, _access.Object, Assessor, _thresholds, _roleAccess.Object);
 
     private void SetupMinimalDigest(Guid teamId, Team team)
     {
@@ -71,6 +88,7 @@ public class GetWeeklyReportQueryTests
         var caller = Engineer.Create("Lead", "lead@ex.com", "hash", Roles.TeamLead, 10, 5);
         caller.AssignToTeam(teamId);
         _engineers.Setup(r => r.GetByIdAsync(actorId, default)).ReturnsAsync(caller);
+        ResolveScopeFor(actorId, Scope.Team);
         SetupMinimalDigest(teamId, team);
 
         var result = await CreateHandler().Handle(new GetWeeklyReportQuery(actorId, Roles.TeamLead), default);
@@ -92,6 +110,7 @@ public class GetWeeklyReportQueryTests
         var caller = Engineer.Create("Lead", "lead@ex.com", "hash", Roles.TeamLead, 10, 5);
         caller.AssignToTeam(ownTeamId);
         _engineers.Setup(r => r.GetByIdAsync(actorId, default)).ReturnsAsync(caller);
+        ResolveScopeFor(actorId, Scope.Team);
 
         var result = await CreateHandler().Handle(new GetWeeklyReportQuery(actorId, Roles.TeamLead, otherTeamId), default);
 
@@ -137,7 +156,8 @@ public class GetWeeklyReportQueryTests
         var actorId = Guid.NewGuid();
         var team = Team.Create("Falcons");
         var teamId = team.Id;
-        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, default)).ReturnsAsync(true);
+        ResolveScopeFor(actorId, Scope.Department);
+        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, It.IsAny<Scope?>(), default)).ReturnsAsync(true);
         SetupMinimalDigest(teamId, team);
 
         var result = await CreateHandler().Handle(new GetWeeklyReportQuery(actorId, Roles.HeadOfRnD, teamId), default);
@@ -152,7 +172,8 @@ public class GetWeeklyReportQueryTests
         var actorId = Guid.NewGuid();
         var team = Team.Create("Ledger Squad");
         var teamId = team.Id;
-        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfCoreBanking, default)).ReturnsAsync(true);
+        ResolveScopeFor(actorId, Scope.Department);
+        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfCoreBanking, It.IsAny<Scope?>(), default)).ReturnsAsync(true);
         SetupMinimalDigest(teamId, team);
 
         var result = await CreateHandler().Handle(new GetWeeklyReportQuery(actorId, Roles.HeadOfCoreBanking, teamId), default);
@@ -167,7 +188,8 @@ public class GetWeeklyReportQueryTests
         var actorId = Guid.NewGuid();
         var team = Team.Create("Platform Reliability Squad");
         var teamId = team.Id;
-        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfInfraDevOps, default)).ReturnsAsync(true);
+        ResolveScopeFor(actorId, Scope.Department);
+        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfInfraDevOps, It.IsAny<Scope?>(), default)).ReturnsAsync(true);
         SetupMinimalDigest(teamId, team);
 
         var result = await CreateHandler().Handle(new GetWeeklyReportQuery(actorId, Roles.HeadOfInfraDevOps, teamId), default);
@@ -181,7 +203,8 @@ public class GetWeeklyReportQueryTests
     {
         var actorId = Guid.NewGuid();
         var teamId = Guid.NewGuid();
-        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, default)).ReturnsAsync(false);
+        ResolveScopeFor(actorId, Scope.Department);
+        _access.Setup(a => a.CanAccessTeamAsync(teamId, actorId, Roles.HeadOfRnD, It.IsAny<Scope?>(), default)).ReturnsAsync(false);
 
         var result = await CreateHandler().Handle(new GetWeeklyReportQuery(actorId, Roles.HeadOfRnD, teamId), default);
 

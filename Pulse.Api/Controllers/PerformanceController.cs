@@ -7,6 +7,7 @@ using Pulse.Api.Common;
 using Pulse.Application.Common;
 using Pulse.Application.Performance;
 using Pulse.Application.Performance.Queries;
+using Pulse.Domain.Permissions;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -35,7 +36,7 @@ public class PerformanceController : ControllerBase
 
     /// <summary>Returns per-engineer performance for a team. Optionally scope to a single project via ?projectId=.</summary>
     [HttpGet("team/{teamId:guid}")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead)]
+    [RequiresPermission("performance.view", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<PerformanceMetricsDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -44,7 +45,7 @@ public class PerformanceController : ControllerBase
 
     /// <summary>Returns project-level aggregate performance across its members.</summary>
     [HttpGet("project/{projectId:guid}")]
-    [RequiresCapability(CapabilityRegistry.PmOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead)]
+    [RequiresPermission("performance.view", Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<ProjectPerformanceDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]

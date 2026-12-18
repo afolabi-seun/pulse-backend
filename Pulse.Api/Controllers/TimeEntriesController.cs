@@ -9,6 +9,7 @@ using Pulse.Application.Common;
 using Pulse.Application.TimeEntries;
 using Pulse.Application.TimeEntries.Commands;
 using Pulse.Application.TimeEntries.Queries;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.TimeEntries;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -71,7 +72,7 @@ public class TimeEntriesController : ControllerBase
     /// engineers as <c>GET /time-entries/summary</c>, so the rows add up to the line they were opened from.
     /// </remarks>
     [HttpGet("project-activity")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("time.view", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<ProjectTimeActivityDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -141,7 +142,7 @@ public class TimeEntriesController : ControllerBase
     /// an arbitrary date range (up to 62 days) — from/to takes precedence when both are given.
     /// </remarks>
     [HttpGet("summary")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("time.view", Scope.Team)]
     [ProducesResponseType(typeof(ApiResponse<TimeEntrySummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -151,7 +152,7 @@ public class TimeEntriesController : ControllerBase
     /// <summary>Downloads the hours-logged roll-up as a CSV file.</summary>
     /// <remarks>Same access and scoping as the JSON endpoint above.</remarks>
     [HttpGet("summary/csv")]
-    [RequiresCapability(CapabilityRegistry.TeamLeadOrAbove, CapabilityRegistry.ExecutiveRead, CapabilityRegistry.HrRead, CapabilityRegistry.AccountantRead)]
+    [RequiresPermission("time.view", Scope.Team)]
     [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]

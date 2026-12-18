@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Common;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Sprints.Commands;
@@ -28,14 +29,17 @@ public class UpdateSprintHandler : IRequestHandler<UpdateSprintCommand, ServiceR
     private readonly ITaskRepository _tasks;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public UpdateSprintHandler(ISprintRepository sprints, IProjectRepository projects, ITaskRepository tasks, IAuditLogRepository audit, IProjectAccessPolicy access)
+    public UpdateSprintHandler(ISprintRepository sprints, IProjectRepository projects, ITaskRepository tasks,
+        IAuditLogRepository audit, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _sprints = sprints;
         _projects = projects;
         _tasks = tasks;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<SprintDto>> Handle(UpdateSprintCommand cmd, CancellationToken ct)
@@ -44,7 +48,10 @@ public class UpdateSprintHandler : IRequestHandler<UpdateSprintCommand, ServiceR
         if (sprint is null)
             return ServiceResult<SprintDto>.Fail("NOT_FOUND", $"Sprint '{cmd.SprintId}' not found.");
 
-        if (!await _access.CanAccessTeamAsync(sprint.TeamId, cmd.ActorId, cmd.ActorRole, ct))
+        // RBAC port (RB-20): resolved "sprints.manage" permission+scope, not a role-name allowlist.
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("sprints.manage", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessTeamAsync(sprint.TeamId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<SprintDto>.Fail("FORBIDDEN", "You do not have access to this sprint.");
 
         var oldEndDate = sprint.EndDate;

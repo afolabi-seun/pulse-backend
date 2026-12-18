@@ -2,6 +2,7 @@ using Pulse.Application.Auth;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.CheckIns.Queries;
@@ -42,17 +43,20 @@ public class GetStandupSummaryHandler : IRequestHandler<GetStandupSummaryQuery, 
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository _teams;
     private readonly IProjectRepository _projects;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetStandupSummaryHandler(
         ICheckInRepository checkIns,
         IEngineerRepository engineers,
         ITeamRepository teams,
-        IProjectRepository projects)
+        IProjectRepository projects,
+        IRoleAccessResolver roleAccess)
     {
         _checkIns = checkIns;
         _engineers = engineers;
         _teams = teams;
         _projects = projects;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<StandupSummaryDto>> Handle(GetStandupSummaryQuery query, CancellationToken ct)
@@ -60,14 +64,18 @@ public class GetStandupSummaryHandler : IRequestHandler<GetStandupSummaryQuery, 
         var date = query.Date ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var allEngineers = await _engineers.ListActiveAsync(ct);
 
-        // Derive the base set of visible engineers from the caller's role
+        // RB-20 (Phase 2): resolved "standup.view" permission+scope, not a role-name allowlist.
+        var resolved = await _roleAccess.ResolveAsync(query.CallerId, ct);
+        var scope = resolved.TryGetValue("standup.view", out var granted) ? granted : (Scope?)null;
+
+        // Derive the base set of visible engineers from the caller's resolved scope
         List<Domain.Engineers.Engineer> baseEngineers;
 
-        if (query.CallerRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct or Roles.Executive or Roles.HR or Roles.Accountant)
+        if (scope == Scope.Organisation)
         {
             baseEngineers = allEngineers.ToList();
         }
-        else if (Roles.HeadRoles.Contains(query.CallerRole))
+        else if (scope == Scope.Department)
         {
             var caller = allEngineers.FirstOrDefault(e => e.Id == query.CallerId);
             if (caller?.TeamId is Guid callerTeamId)
@@ -100,7 +108,9 @@ public class GetStandupSummaryHandler : IRequestHandler<GetStandupSummaryQuery, 
         }
         else
         {
-            // Team lead — locked to their own team
+            // Team scope (TeamLead, or any other reachable role not classified above, e.g.
+            // ProductManager — standup.view's seed gives it Team, not Organisation, unlike every
+            // GlobalRoles-based permission elsewhere) — locked to their own team.
             var caller = allEngineers.FirstOrDefault(e => e.Id == query.CallerId);
             baseEngineers = caller?.TeamId is not null
                 ? allEngineers.Where(e => e.TeamId == caller.TeamId).ToList()

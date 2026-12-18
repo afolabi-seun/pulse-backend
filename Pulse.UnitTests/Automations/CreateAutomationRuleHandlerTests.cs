@@ -1,6 +1,7 @@
 using Pulse.Application.Automations.Commands;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Teams;
 using FluentAssertions;
 using Moq;
@@ -11,8 +12,19 @@ public class CreateAutomationRuleHandlerTests
 {
     private readonly Mock<IAutomationRuleRepository> _rules = new();
     private readonly Mock<ITeamRepository> _teams = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
-    private CreateAutomationRuleHandler CreateHandler() => new(_rules.Object, _teams.Object);
+    public CreateAutomationRuleHandlerTests() =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["automations.manage"] = Scope.Organisation });
+
+    private CreateAutomationRuleHandler CreateHandler() => new(_rules.Object, _teams.Object, _roleAccess.Object);
+
+    private void ResolveScope(Guid actorId, Scope scope) =>
+        _roleAccess
+            .Setup(r => r.ResolveAsync(actorId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["automations.manage"] = scope });
 
     [Fact]
     public async Task Returns_NOT_FOUND_when_the_team_does_not_exist()
@@ -31,6 +43,7 @@ public class CreateAutomationRuleHandlerTests
     {
         var actorId = Guid.NewGuid();
         var team = Team.Create("Other team", Guid.NewGuid(), "Engineering");
+        ResolveScope(actorId, Scope.Team);
         _teams.Setup(t => t.GetByIdAsync(team.Id, default)).ReturnsAsync(team);
         _teams.Setup(t => t.ListAllAsync(default)).ReturnsAsync(new[] { team });
 
@@ -59,6 +72,7 @@ public class CreateAutomationRuleHandlerTests
     {
         var actorId = Guid.NewGuid();
         var team = Team.Create("Led team", actorId, "Engineering");
+        ResolveScope(actorId, Scope.Team);
         _teams.Setup(t => t.GetByIdAsync(team.Id, default)).ReturnsAsync(team);
         _teams.Setup(t => t.ListAllAsync(default)).ReturnsAsync(new[] { team });
 

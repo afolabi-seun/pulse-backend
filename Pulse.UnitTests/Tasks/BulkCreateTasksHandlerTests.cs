@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Tasks.Commands;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Tasks;
 using FluentAssertions;
@@ -15,21 +16,25 @@ public class BulkCreateTasksHandlerTests
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
 
     public BulkCreateTasksHandlerTests()
     {
         _tasks.Setup(t => t.GetNextTaskNumberAsync(It.IsAny<Guid>(), default)).ReturnsAsync(1);
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["tasks.create"] = Scope.Organisation });
     }
 
     private BulkCreateTasksHandler CreateHandler() =>
-        new(_tasks.Object, _projects.Object, _engineers.Object, _audit.Object, _access.Object);
+        new(_tasks.Object, _projects.Object, _engineers.Object, _audit.Object, _access.Object, _roleAccess.Object);
 
     [Fact]
     public async Task Item_with_acceptance_criteria_sets_it_on_the_created_task()
     {
         var project = Project.Create("Alpha");
         _projects.Setup(p => p.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(true);
 
         PulseTask? added = null;
         _tasks.Setup(t => t.AddAsync(It.IsAny<PulseTask>(), default))
@@ -51,7 +56,7 @@ public class BulkCreateTasksHandlerTests
     {
         var project = Project.Create("Alpha");
         _projects.Setup(p => p.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(true);
 
         PulseTask? added = null;
         _tasks.Setup(t => t.AddAsync(It.IsAny<PulseTask>(), default))
@@ -73,7 +78,7 @@ public class BulkCreateTasksHandlerTests
     {
         var project = Project.Create("Alpha");
         _projects.Setup(p => p.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(true);
 
         var item = new BulkTaskItem("Bad points task", null, 0, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)), null);
         var cmd = new BulkCreateTasksCommand(project.Id, [item], Guid.NewGuid(), null);
@@ -89,7 +94,7 @@ public class BulkCreateTasksHandlerTests
     {
         var project = Project.Create("Alpha");
         _projects.Setup(p => p.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(true);
 
         PulseTask? added = null;
         _tasks.Setup(t => t.AddAsync(It.IsAny<PulseTask>(), default))
@@ -110,7 +115,7 @@ public class BulkCreateTasksHandlerTests
     {
         var project = Project.Create("Alpha");
         _projects.Setup(p => p.GetByIdAsync(project.Id, default)).ReturnsAsync(project);
-        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessProjectAsync(project.Id, It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Scope?>(), default)).ReturnsAsync(true);
 
         var item = new BulkTaskItem("Pointed but unscheduled", null, 5, null, null);
         var cmd = new BulkCreateTasksCommand(project.Id, [item], Guid.NewGuid(), null);

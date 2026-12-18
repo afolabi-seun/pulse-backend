@@ -7,6 +7,7 @@ using Pulse.Application.Projects;
 using Pulse.Application.Tasks;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using Pulse.Domain.Tasks;
 using MediatR;
@@ -44,6 +45,7 @@ public class CreateTaskHandler : IRequestHandler<CreateTaskCommand, ServiceResul
     private readonly IAppSettings _settings;
     private readonly INotificationDispatcher _notify;
     private readonly Pulse.Application.Overwork.OverworkThresholds _thresholds;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public CreateTaskHandler(
         ITaskRepository tasks,
@@ -53,7 +55,8 @@ public class CreateTaskHandler : IRequestHandler<CreateTaskCommand, ServiceResul
         IProjectAccessPolicy access,
         IAppSettings settings,
         INotificationDispatcher notify,
-        Pulse.Application.Overwork.OverworkThresholds thresholds)
+        Pulse.Application.Overwork.OverworkThresholds thresholds,
+        IRoleAccessResolver roleAccess)
     {
         _thresholds = thresholds;
         _notify = notify;
@@ -63,6 +66,7 @@ public class CreateTaskHandler : IRequestHandler<CreateTaskCommand, ServiceResul
         _audit = audit;
         _access = access;
         _settings = settings;
+        _roleAccess = roleAccess;
     }
 
     /// <summary>The caller's personal project, created (with them as its only member) the first time
@@ -90,13 +94,16 @@ public class CreateTaskHandler : IRequestHandler<CreateTaskCommand, ServiceResul
 
     public async Task<ServiceResult<TaskDto>> Handle(CreateTaskCommand cmd, CancellationToken ct)
     {
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+
         var isPersonal = cmd.Personal;
         if (isPersonal)
         {
             // A personal task is a private to-do in the caller's own personal project, so it can be
             // assigned to them and logged against without belonging to any real project. Everything
             // that makes no sense for one (another assignee, estimate, epic, QA, hand-off) is dropped.
-            if (!CapabilityRegistry.All[CapabilityRegistry.PersonalTaskCreator].AllowedRoles.Contains(cmd.ActorRole))
+            // RBAC port (RB-20): resolved "tasks.personal" permission+scope, not a role-name allowlist.
+            if (!(resolved.TryGetValue("tasks.personal", out var personalScope) && personalScope == Scope.Own))
                 return ServiceResult<TaskDto>.Fail("FORBIDDEN", "Personal tasks are available to HR and Accountant.");
 
             var personal = await GetOrCreatePersonalProjectAsync(cmd.ActorId, ct);
@@ -115,9 +122,17 @@ public class CreateTaskHandler : IRequestHandler<CreateTaskCommand, ServiceResul
         // allowed it, and then only for themselves (below); the read-only roles never do. Which projects someone may create in is still decided by the
         // project access rules in TaskCreationPolicy: a lead on their own team's projects, a head on their department's, the PMO and product roles
         // everywhere. A personal to-do (HR, Accountant) is handled above and is not affected.
+        //
+        // "plansWork" stays role-based — it decides the ASSIGNEE/POINTS SHAPE below (explicit vs.
+        // locked to self/zero), a structural distinction unrelated to the access permission model.
+        // RBAC port (RB-20): the actual ACCESS gate is resolved "tasks.create" permission+scope, with
+        // OverworkThresholds.EngineersCanCreateTasks layered on top exactly as before — it's a runtime
+        // toggle, not static role data, so it can't be folded into the seed.
         var plansWork = CapabilityRegistry.All[CapabilityRegistry.TeamLeadOrAbove].AllowedRoles.Contains(cmd.ActorRole);
         var mayFileOwn = _thresholds.EngineersCanCreateTasks && cmd.ActorRole is Roles.Engineer or Roles.Designer;
-        if (!isPersonal && !plansWork && !mayFileOwn)
+        var seededScope = resolved.TryGetValue("tasks.create", out var grantedScope) ? grantedScope : (Scope?)null;
+        var effectiveScope = seededScope ?? (mayFileOwn ? Scope.Team : (Scope?)null);
+        if (!isPersonal && effectiveScope is null)
             return ServiceResult<TaskDto>.Fail("FORBIDDEN",
                 "Only the PMO, team leads and department heads can create tasks. Ask your team lead to add it, or add a checklist item to your own task.");
 
@@ -148,7 +163,7 @@ public class CreateTaskHandler : IRequestHandler<CreateTaskCommand, ServiceResul
             cmd.RequiresQa, cmd.Discipline, cmd.ParentTaskId, cmd.Priority, cmd.ActorId, cmd.ActorRole,
             taskNumber, cmd.ExternalReference?.Trim(), cmd.RequiresFrontendHandoff);
 
-        var built = await TaskCreationPolicy.ValidateAndBuildAsync(input, _projects, _access, ct);
+        var built = await TaskCreationPolicy.ValidateAndBuildAsync(input, _projects, _access, effectiveScope, ct);
         if (!built.IsSuccess)
             return ServiceResult<TaskDto>.Fail(built.ErrorCode!, built.ErrorMessage!);
 

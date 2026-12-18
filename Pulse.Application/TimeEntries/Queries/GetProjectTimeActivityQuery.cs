@@ -41,14 +41,16 @@ public class GetProjectTimeActivityHandler : IRequestHandler<GetProjectTimeActiv
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository _teams;
     private readonly IProjectRepository _projects;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetProjectTimeActivityHandler(ITimeEntryRepository timeEntries, IEngineerRepository engineers,
-        ITeamRepository teams, IProjectRepository projects)
+        ITeamRepository teams, IProjectRepository projects, IRoleAccessResolver roleAccess)
     {
         _timeEntries = timeEntries;
         _engineers = engineers;
         _teams = teams;
         _projects = projects;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<ProjectTimeActivityDto>> Handle(GetProjectTimeActivityQuery query, CancellationToken ct)
@@ -64,7 +66,7 @@ public class GetProjectTimeActivityHandler : IRequestHandler<GetProjectTimeActiv
             return ServiceResult<ProjectTimeActivityDto>.Fail("VALIDATION_ERROR", $"Range cannot exceed {MaxRangeDays} days.");
 
         // Same engineers as the summary's totals, so what is expanded adds up to the line it was opened from.
-        var (allActive, scopedIds) = await TimeSummaryScope.ResolveAsync(query.ActorRole, query.ActorId, _engineers, _teams, ct);
+        var (allActive, scopedIds) = await TimeSummaryScope.ResolveAsync(query.ActorId, _roleAccess, _engineers, _teams, ct);
         var scoped = scopedIds.ToList();
         var nameById = allActive.ToDictionary(e => e.Id, e => e.Name);
 

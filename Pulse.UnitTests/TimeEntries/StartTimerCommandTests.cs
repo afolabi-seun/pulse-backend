@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.TimeEntries.Commands;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Tasks;
 using Pulse.Domain.TimeEntries;
 using FluentAssertions;
@@ -17,9 +18,17 @@ public class StartTimerCommandTests
     private readonly Mock<ISubtaskRepository> _subtasks = new();
     private readonly Mock<IProjectAccessPolicy> _access = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
+    private readonly Mock<IRoleAccessResolver> _roleAccess = new();
+
+    public StartTimerCommandTests()
+    {
+        _roleAccess
+            .Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Scope>());
+    }
 
     private StartTimerHandler CreateHandler() =>
-        new(_timers.Object, _timeEntries.Object, _tasks.Object, _subtasks.Object, _access.Object, _audit.Object);
+        new(_timers.Object, _timeEntries.Object, _tasks.Object, _subtasks.Object, _access.Object, _audit.Object, _roleAccess.Object);
 
     private void NoExistingTimer(Guid engineerId) =>
         _timers.Setup(r => r.GetByEngineerAsync(engineerId, default)).ReturnsAsync((ActiveTimer?)null);
@@ -77,7 +86,7 @@ public class StartTimerCommandTests
         var taskId = Guid.NewGuid();
         var task = PulseTask.Create("Some task", 3, Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(false);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(false);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null);
         var result = await CreateHandler().Handle(cmd, default);
@@ -95,7 +104,7 @@ public class StartTimerCommandTests
         var task = PulseTask.Create("Some task", 3, Guid.NewGuid());
         task.Assign(otherEngineerId, Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null);
         var result = await CreateHandler().Handle(cmd, default);
@@ -112,7 +121,7 @@ public class StartTimerCommandTests
         var taskId = Guid.NewGuid();
         var task = PulseTask.Create("Some task", 3, Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
         NoExistingTimer(engineerId);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null);
@@ -132,7 +141,7 @@ public class StartTimerCommandTests
         var taskId = Guid.NewGuid();
         var task = PulseTask.Create("Untriaged", 0, Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
         NoExistingTimer(engineerId);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null);
@@ -153,7 +162,7 @@ public class StartTimerCommandTests
         var task = PulseTask.Create("Untriaged", 0, Guid.NewGuid());
         task.Assign(engineerId, Guid.NewGuid()); // already the caller's, still ungroomed so still Backlog
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
         NoExistingTimer(engineerId);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, 5, engineerId, null);
@@ -173,7 +182,7 @@ public class StartTimerCommandTests
         task.Assign(engineerId, Guid.NewGuid());
         task.MarkDone(Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null);
         var result = await CreateHandler().Handle(cmd, default);
@@ -191,7 +200,7 @@ public class StartTimerCommandTests
         task.Assign(engineerId, Guid.NewGuid());
         task.Pause("stepping away", Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null);
         var result = await CreateHandler().Handle(cmd, default);
@@ -211,7 +220,7 @@ public class StartTimerCommandTests
         task.Assign(engineerId, Guid.NewGuid());
         task.FlagBlocker("waiting on design", Guid.NewGuid());
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null);
         var result = await CreateHandler().Handle(cmd, default);
@@ -242,7 +251,7 @@ public class StartTimerCommandTests
         var task = PulseTask.Create("Some task", 3, Guid.NewGuid());
         var subtask = Subtask.Create(Guid.NewGuid(), "Checklist item", Guid.NewGuid()); // different TaskId
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
         _subtasks.Setup(r => r.GetByIdAsync(subtask.Id, default)).ReturnsAsync(subtask);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null, subtask.Id);
@@ -263,7 +272,7 @@ public class StartTimerCommandTests
         var subtask = Subtask.Create(taskId, "Checklist item", Guid.NewGuid());
         subtask.Loan(otherEngineerId);
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
         _subtasks.Setup(r => r.GetByIdAsync(subtask.Id, default)).ReturnsAsync(subtask);
 
         var cmd = new StartTimerCommand(engineerId, Roles.Engineer, TimeEntryCategory.Task, taskId, null, engineerId, null, subtask.Id);
@@ -288,7 +297,7 @@ public class StartTimerCommandTests
         var subtask = Subtask.Create(taskId, "Checklist item", Guid.NewGuid());
         subtask.Loan(engineerId);
         _tasks.Setup(r => r.GetByIdAsync(taskId, default)).ReturnsAsync(task);
-        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, default)).ReturnsAsync(true);
+        _access.Setup(a => a.CanAccessTaskAsync(taskId, engineerId, Roles.Engineer, It.IsAny<Pulse.Domain.Permissions.Scope?>(), default)).ReturnsAsync(true);
         _subtasks.Setup(r => r.GetByIdAsync(subtask.Id, default)).ReturnsAsync(subtask);
         NoExistingTimer(engineerId);
 

@@ -3,6 +3,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Alerts;
 using Pulse.Domain.Common;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Alerts.Commands;
@@ -32,10 +33,12 @@ public class CreateAlertRuleHandler : IRequestHandler<CreateAlertRuleCommand, Se
     private readonly ICurrentUserService _currentUser;
     private readonly ISlackInstallationRepository _slack;
     private readonly IGoogleChatSpaceRepository _googleChatSpaces;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public CreateAlertRuleHandler(
         IAlertRuleRepository rules, ITeamRepository teams, IProjectRepository projects, IProjectAccessPolicy access,
-        ICurrentUserService currentUser, ISlackInstallationRepository slack, IGoogleChatSpaceRepository googleChatSpaces)
+        ICurrentUserService currentUser, ISlackInstallationRepository slack, IGoogleChatSpaceRepository googleChatSpaces,
+        IRoleAccessResolver roleAccess)
     {
         _rules = rules;
         _teams = teams;
@@ -44,6 +47,7 @@ public class CreateAlertRuleHandler : IRequestHandler<CreateAlertRuleCommand, Se
         _currentUser = currentUser;
         _slack = slack;
         _googleChatSpaces = googleChatSpaces;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<AlertRuleDto>> Handle(CreateAlertRuleCommand cmd, CancellationToken ct)
@@ -59,10 +63,15 @@ public class CreateAlertRuleHandler : IRequestHandler<CreateAlertRuleCommand, Se
             if (team is null)
                 return ServiceResult<AlertRuleDto>.Fail("NOT_FOUND", $"Team '{cmd.ScopeId}' not found.");
 
-            // A plain Team Lead may only watch their own team — mirrors AssignTaskCommand's same
-            // restriction; every other role this endpoint admits (PM-or-above) is unrestricted.
-            if (cmd.ActorRole == Roles.TeamLead)
+            // RB-20 (Phase 2): resolved "alerts.manage" scope, not a role-name check. A plain Team
+            // Lead may only watch their own team — mirrors AssignTaskCommand's same restriction; every
+            // other role this endpoint admits (PM-or-above) is unrestricted.
+            var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+            var scope = resolved.TryGetValue("alerts.manage", out var granted) ? granted : (Scope?)null;
+            if (scope != Scope.Organisation)
             {
+                if (scope != Scope.Team)
+                    return ServiceResult<AlertRuleDto>.Fail("FORBIDDEN", "You do not have permission to create alert rules for a team.");
                 var ledTeam = await DepartmentScope.GetLedTeamAsync(cmd.ActorId, _teams, ct);
                 if (ledTeam is null || ledTeam.Id != team.Id)
                     return ServiceResult<AlertRuleDto>.Fail("FORBIDDEN", "You can only create alert rules for your own team.");

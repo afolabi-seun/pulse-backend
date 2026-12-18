@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Projects.Commands;
@@ -12,13 +13,16 @@ public class DeleteProjectHandler : IRequestHandler<DeleteProjectCommand, Servic
     private readonly ITaskRepository _tasks;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public DeleteProjectHandler(IProjectRepository projects, ITaskRepository tasks, IAuditLogRepository audit, IProjectAccessPolicy access)
+    public DeleteProjectHandler(IProjectRepository projects, ITaskRepository tasks, IAuditLogRepository audit,
+        IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _projects = projects;
         _tasks = tasks;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<bool>> Handle(DeleteProjectCommand cmd, CancellationToken ct)
@@ -27,7 +31,9 @@ public class DeleteProjectHandler : IRequestHandler<DeleteProjectCommand, Servic
         if (project is null)
             return ServiceResult<bool>.Fail("NOT_FOUND", "Project not found.");
 
-        if (!await _access.CanAccessProjectAsync(project.Id, cmd.ActorId, cmd.ActorRole, ct))
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("projects.delete", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessProjectAsync(project.Id, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<bool>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         var (tasks, _) = await _tasks.ListAsync(

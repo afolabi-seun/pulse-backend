@@ -2,8 +2,8 @@ using System.Text.Json;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Notifications;
-using Pulse.Domain.Engineers;
 using Pulse.Domain.Notifications;
+using Pulse.Domain.Permissions;
 using Pulse.Domain.Projects;
 using MediatR;
 
@@ -19,6 +19,7 @@ public class FollowProjectHandler : IRequestHandler<FollowProjectCommand, Servic
     private readonly ITeamRepository _teams;
     private readonly IAuditLogRepository _audit;
     private readonly INotificationDispatcher _notify;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public FollowProjectHandler(
         IProjectRepository projects,
@@ -26,7 +27,8 @@ public class FollowProjectHandler : IRequestHandler<FollowProjectCommand, Servic
         IEngineerRepository engineers,
         ITeamRepository teams,
         IAuditLogRepository audit,
-        INotificationDispatcher notify)
+        INotificationDispatcher notify,
+        IRoleAccessResolver roleAccess)
     {
         _notify = notify;
         _projects      = projects;
@@ -34,6 +36,7 @@ public class FollowProjectHandler : IRequestHandler<FollowProjectCommand, Servic
         _engineers     = engineers;
         _teams         = teams;
         _audit         = audit;
+        _roleAccess    = roleAccess;
     }
 
     public async Task<ServiceResult<bool>> Handle(FollowProjectCommand cmd, CancellationToken ct)
@@ -51,12 +54,13 @@ public class FollowProjectHandler : IRequestHandler<FollowProjectCommand, Servic
             return ServiceResult<bool>.Fail("NOT_FOUND", "Follower engineer not found.");
 
         // A department-scoped head may follow a project only if one of their department's engineers
-        // is a member of it. Org-wide roles (PMO/Product heads, ProjectManager, ProductManager)
-        // have no single department to scope this check to, so they're exempt — matches
-        // ProjectAccessPolicy.GlobalRoles, which already treats these four the same way.
-        if (cmd.ActorRole is not Roles.HeadOfPmo and not Roles.HeadOfProduct
-            and not Roles.ProjectManager and not Roles.ProductManager
-            && !await ProjectHasDepartmentMemberAsync(cmd.ProjectId, cmd.FollowerId, ct))
+        // is a member of it. Org-wide holders of projects.follow (PMO/Product heads, ProjectManager,
+        // ProductManager) have no single department to scope this check to, so they're exempt —
+        // matches ProjectAccessPolicy.GlobalRoles, which already treats these four the same way.
+        var resolved = await _roleAccess.ResolveAsync(cmd.FollowerId, ct);
+        var isOrgWide = resolved.TryGetValue("projects.follow", out var scope) && scope == Scope.Organisation;
+
+        if (!isOrgWide && !await ProjectHasDepartmentMemberAsync(cmd.ProjectId, cmd.FollowerId, ct))
             return ServiceResult<bool>.Fail("FORBIDDEN",
                 "You can only follow projects your department's engineers are members of.");
 

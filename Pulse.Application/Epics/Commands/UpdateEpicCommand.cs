@@ -1,6 +1,7 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Epics;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Epics.Commands;
@@ -23,12 +24,14 @@ public class UpdateEpicHandler : IRequestHandler<UpdateEpicCommand, ServiceResul
     private readonly IEpicRepository _epics;
     private readonly IAuditLogRepository _audit;
     private readonly IProjectAccessPolicy _access;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public UpdateEpicHandler(IEpicRepository epics, IAuditLogRepository audit, IProjectAccessPolicy access)
+    public UpdateEpicHandler(IEpicRepository epics, IAuditLogRepository audit, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
     {
         _epics = epics;
         _audit = audit;
         _access = access;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<EpicDto>> Handle(UpdateEpicCommand cmd, CancellationToken ct)
@@ -36,7 +39,9 @@ public class UpdateEpicHandler : IRequestHandler<UpdateEpicCommand, ServiceResul
         var epic = await _epics.GetByIdAsync(cmd.Id, ct);
         if (epic is null) return ServiceResult<EpicDto>.Fail("NOT_FOUND", "Epic not found.");
 
-        if (!await _access.CanAccessProjectAsync(epic.ProjectId, cmd.ActorId, cmd.ActorRole, ct))
+        var resolved = await _roleAccess.ResolveAsync(cmd.ActorId, ct);
+        var scope = resolved.TryGetValue("epics.manage", out var granted) ? granted : (Scope?)null;
+        if (!await _access.CanAccessProjectAsync(epic.ProjectId, cmd.ActorId, cmd.ActorRole, scope, ct))
             return ServiceResult<EpicDto>.Fail("FORBIDDEN", "You do not have access to this epic.");
 
         if (cmd.Title is not null || cmd.Order is not null || cmd.Description is not null || cmd.AcceptanceCriteria is not null)

@@ -2,6 +2,7 @@ using Pulse.Application.CheckIns;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Domain.Common;
+using Pulse.Domain.Permissions;
 using MediatR;
 using DomainTaskStatus = Pulse.Domain.Tasks.TaskStatus;
 
@@ -20,13 +21,16 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
     private readonly IAuditLogRepository _auditLog;
     private readonly IProjectAccessPolicy _access;
     private readonly ICheckInRepository _checkIns;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public BulkStatusChangeHandler(ITaskRepository tasks, IAuditLogRepository auditLog, IProjectAccessPolicy access, ICheckInRepository checkIns)
+    public BulkStatusChangeHandler(ITaskRepository tasks, IAuditLogRepository auditLog, IProjectAccessPolicy access, ICheckInRepository checkIns,
+        IRoleAccessResolver roleAccess)
     {
         _tasks   = tasks;
         _auditLog = auditLog;
         _access = access;
         _checkIns = checkIns;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<int>> Handle(BulkStatusChangeCommand command, CancellationToken ct)
@@ -37,6 +41,11 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
         if (command.TargetStatus is not ("done" or "active"))
             return ServiceResult<int>.Fail("VALIDATION_ERROR", "Target status must be 'done' or 'active'.");
 
+        // RBAC port (RB-20): resolved "tasks.edit" permission+scope, not a role-name check —
+        // resolved once, since the actor doesn't change task to task.
+        var resolved = await _roleAccess.ResolveAsync(command.ActorId, ct);
+        var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
+
         var changed = 0;
         foreach (var taskId in command.TaskIds.Distinct())
         {
@@ -45,7 +54,7 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
 
             // Silently skip tasks the caller can't access (consistent with skipping
             // non-existent / untransitionable tasks above).
-            if (!await _access.CanAccessProjectAsync(task.ProjectId, command.ActorId, command.ActorRole, ct))
+            if (!await _access.CanAccessProjectAsync(task.ProjectId, command.ActorId, command.ActorRole, scope, ct))
                 continue;
 
             try
