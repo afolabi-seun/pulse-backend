@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Application.RoleManagement;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Teams;
 using MediatR;
@@ -33,6 +34,8 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
     private readonly IRoleAssignmentSync _roleAssignments;
     private readonly IRoleAccessResolver _roleAccess;
 
+    private readonly IRoleRepository _roles;
+
     public ImportUsersHandler(
         IEngineerRepository engineers,
         ITeamRepository teams,
@@ -42,8 +45,10 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
         IAuditLogRepository audit,
         IAppSettings settings,
         IRoleAssignmentSync roleAssignments,
-        IRoleAccessResolver roleAccess)
+        IRoleAccessResolver roleAccess,
+        IRoleRepository roles)
     {
+        _roles = roles;
         _roleAccess = roleAccess;
         _engineers = engineers;
         _teams = teams;
@@ -112,6 +117,12 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
                     failures.Add(new ImportRowFailure(rowNum, $"Role '{row.Role}' is outside your department — skipped."));
                     continue;
                 }
+            }
+
+            if (await SensitiveRoles.IsSensitiveAsync(row.Role, _roles, ct))
+            {
+                failures.Add(new ImportRowFailure(rowNum, $"Role '{row.Role}': {SensitiveRoles.CreateRefusal}"));
+                continue;
             }
 
             if (existingEmails.Contains(email) || seenEmails.Contains(email))

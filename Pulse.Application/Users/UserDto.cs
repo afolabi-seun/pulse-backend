@@ -19,6 +19,9 @@ public record UserDto(
     string? Discipline,
     DateTime CreatedAt)
 {
+    /// <summary>Set when giving a role raised an approval request instead of taking effect.</summary>
+    public string? RoleAwaitingApproval { get; init; }
+
     private static string Camel(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 
     public static UserDto From(Engineer e) => new(

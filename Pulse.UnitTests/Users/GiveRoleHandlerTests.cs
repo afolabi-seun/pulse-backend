@@ -1,7 +1,10 @@
 using Pulse.Application.Common.Interfaces;
+using Pulse.Application.Notifications;
+using Pulse.Application.RoleManagement;
 using Pulse.Application.RoleManagement.Commands;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Permissions;
+using Pulse.Domain.RoleManagement;
 using FluentAssertions;
 using Moq;
 
@@ -14,6 +17,9 @@ public class GiveRoleHandlerTests
     private readonly Mock<IRealtimeNotifier> _realtime = new();
     private readonly Mock<IRoleAssignmentSync> _roleAssignments = new();
     private readonly Mock<IRoleAccessResolver> _roleAccess = new();
+
+    private readonly Mock<IRoleRepository> _roles = new();
+    private readonly Mock<IRoleAssignmentRequestRepository> _requests = new();
 
     public GiveRoleHandlerTests()
     {
@@ -28,7 +34,9 @@ public class GiveRoleHandlerTests
     }
 
     private GiveRoleHandler CreateHandler() =>
-        new(_engineers.Object, _audit.Object, _realtime.Object, _roleAssignments.Object, _roleAccess.Object);
+        new(_engineers.Object, _audit.Object, _realtime.Object, _roleAssignments.Object, _roleAccess.Object,
+            _roles.Object, _requests.Object,
+            new RoleAssignmentRequestNotifier(_engineers.Object, _roles.Object, new Mock<INotificationDispatcher>().Object, new Mock<IAppSettings>().Object));
 
     private Engineer SeedEngineer(string role = Roles.Engineer)
     {
@@ -147,5 +155,49 @@ public class GiveRoleHandlerTests
 
         result.IsSuccess.Should().BeTrue();
         engineer.Role.Should().Be(Roles.TeamLead);
+    }
+
+    // A sensitive role (any permission above the Standard tier) waits for a second person.
+
+    private void MakeSensitive(string roleName)
+    {
+        var role = Pulse.Domain.RoleManagement.Role.Create(roleName, Guid.NewGuid());
+        role.Grant("roles.manage", Scope.Organisation);
+        _roles.Setup(r => r.GetByNameAsync(roleName, default)).ReturnsAsync(role);
+        _roles.Setup(r => r.ListPermissionHoldersAsync("roles.manage", Scope.Organisation, default))
+            .ReturnsAsync(Array.Empty<Engineer>());
+    }
+
+    [Fact]
+    public async Task Giving_a_sensitive_role_raises_a_request_and_changes_nothing()
+    {
+        var engineer = SeedEngineer(Roles.Engineer);
+        MakeSensitive(Roles.HeadOfRnD);
+        var actorId = Guid.NewGuid();
+
+        var result = await CreateHandler().Handle(
+            new GiveRoleCommand(engineer.Id, Roles.HeadOfRnD, null, actorId, Roles.HeadOfPmo, null), default);
+
+        result.Data!.RoleAwaitingApproval.Should().Be(Roles.HeadOfRnD);
+        engineer.Role.Should().Be(Roles.Engineer);
+        _requests.Verify(r => r.AddAsync(It.Is<RoleAssignmentRequest>(q =>
+            q.TargetEngineerId == engineer.Id && q.RequestedById == actorId), default), Times.Once);
+        _roleAssignments.Verify(r => r.EnsureAssignedAsync(
+            It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>()), Times.Never);
+        _realtime.Verify(r => r.SendRoleChangedAsync(It.IsAny<Guid>(), default), Times.Never);
+    }
+
+    [Fact]
+    public async Task Asking_again_while_a_request_is_waiting_does_not_raise_a_second_one()
+    {
+        var engineer = SeedEngineer(Roles.Engineer);
+        MakeSensitive(Roles.HeadOfRnD);
+        _requests.Setup(r => r.GetPendingAsync(engineer.Id, Roles.HeadOfRnD, default))
+            .ReturnsAsync(RoleAssignmentRequest.Create(engineer.Id, Roles.HeadOfRnD, null, Guid.NewGuid()));
+
+        await CreateHandler().Handle(
+            new GiveRoleCommand(engineer.Id, Roles.HeadOfRnD, null, Guid.NewGuid(), Roles.HeadOfPmo, null), default);
+
+        _requests.Verify(r => r.AddAsync(It.IsAny<RoleAssignmentRequest>(), default), Times.Never);
     }
 }

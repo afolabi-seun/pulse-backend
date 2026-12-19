@@ -29,7 +29,7 @@ public sealed class DemoSeeder(PulseDbContext db, IPasswordHasher hasher, IRoleA
         TRUNCATE TABLE
             audit_log, notifications, escalation_events, overwork_overrides,
             vitals_responses, feedback, check_ins, task_history, tasks, epics, sprints,
-            refresh_tokens, role_assignments, engineers, teams, projects, threshold_settings,
+            refresh_tokens, role_assignments, role_assignment_requests, engineers, teams, projects, threshold_settings,
             directive_history, directives, departments
         RESTART IDENTITY CASCADE";
 

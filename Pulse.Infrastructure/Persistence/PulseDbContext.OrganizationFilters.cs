@@ -139,6 +139,7 @@ public partial class PulseDbContext
         b.Entity<AlertRule>().HasQueryFilter(r => CurrentOrganizationId == null || Engineers.Any(e => e.Id == r.OwnerEngineerId));
         b.Entity<AutomationRule>().HasQueryFilter(r => CurrentOrganizationId == null || Engineers.Any(e => e.Id == r.OwnerEngineerId));
         b.Entity<RoleAssignment>().HasQueryFilter(a => CurrentOrganizationId == null || Engineers.Any(e => e.Id == a.EngineerId));
+        b.Entity<RoleAssignmentRequest>().HasQueryFilter(r => CurrentOrganizationId == null || Engineers.Any(e => e.Id == r.TargetEngineerId));
 
         // ── Through a project ───────────────────────────────────────────────────
         b.Entity<PulseTask>().HasQueryFilter(t => (ArchivedTasksVisible || t.ArchivedAt == null)

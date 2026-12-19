@@ -1,5 +1,6 @@
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
+using Pulse.Application.RoleManagement;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Tasks;
 using MediatR;
@@ -34,6 +35,8 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
     private readonly IAppSettings _settings;
     private readonly IRoleAssignmentSync _roleAssignments;
 
+    private readonly IRoleRepository _roles;
+
     public CreateUserHandler(
         IEngineerRepository engineers,
         ITeamRepository teams,
@@ -42,8 +45,10 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
         IEmailQueue emailQueue,
         IAuditLogRepository audit,
         IAppSettings settings,
-        IRoleAssignmentSync roleAssignments)
+        IRoleAssignmentSync roleAssignments,
+        IRoleRepository roles)
     {
+        _roles = roles;
         _engineers = engineers;
         _teams = teams;
         _hasher = hasher;
@@ -56,6 +61,9 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
 
     public async Task<ServiceResult<UserDto>> Handle(CreateUserCommand cmd, CancellationToken ct)
     {
+        if (await SensitiveRoles.IsSensitiveAsync(cmd.Role, _roles, ct))
+            return ServiceResult<UserDto>.Fail("BUSINESS_RULE_VIOLATION", SensitiveRoles.CreateRefusal);
+
         var existing = await _engineers.GetByEmailAsync(cmd.Email, ct);
         if (existing is not null)
             return ServiceResult<UserDto>.Fail("CONFLICT", $"A user with email '{cmd.Email}' already exists.");

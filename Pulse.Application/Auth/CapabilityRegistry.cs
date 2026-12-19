@@ -89,6 +89,9 @@ public static class CapabilityRegistry
     /// <summary>Leadership and Operating Executive: drives the frontend's Directives nav and route
     /// (department heads reach it through any-head). Authorization is directives.* and DirectivePolicy.</summary>
     public const string DirectivesAccess      = "directives-access";
+    /// <summary>Who sees the Approvals screen: mirrors the roles.manage seed. It only drives the frontend's
+    /// nav and route; RoleAssignmentRequestsController enforces the real permission.</summary>
+    public const string ApprovalsAccess       = "approvals-access";
     public const string PersonalTaskCreator   = "personal-task-creator";
 
     public static readonly IReadOnlyDictionary<string, Capability> All = new Dictionary<string, Capability>
@@ -181,6 +184,10 @@ public static class CapabilityRegistry
 
         // Executive — read-only, org-wide. See the ExecutiveRead doc comment above: this must
         // never be added alongside a capability that also gates a write endpoint.
+        [ApprovalsAccess] = new(
+            new HashSet<string> { Roles.HeadOfPmo, Roles.HeadOfRnD },
+            "Approvals access required."),
+
         [RolesAccess] = new(
             new HashSet<string>(Roles.UserManagementGlobalRoles),
             "Roles access required."),
