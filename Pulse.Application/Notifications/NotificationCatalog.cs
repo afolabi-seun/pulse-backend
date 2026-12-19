@@ -81,6 +81,8 @@ public static class NotificationCatalog
         new(NotificationKind.DirectiveClarificationAnswered, "Directives", "Clarification answered", "Your question on a directive was answered"),
         new(NotificationKind.DirectiveDone, "Directives", "Directive done", "A directive you assigned was marked done"),
         new(NotificationKind.DirectiveAllLinkedTasksDone, "Directives", "All linked tasks done", "Every task linked to your directive is done"),
+        new(NotificationKind.DirectiveDueDateReminder, "Directives", "Directive due", "A directive you assigned or were assigned is due in 3 days or today"),
+        new(NotificationKind.DirectiveOverdue, "Directives", "Directive overdue", "A directive you assigned is past its due date"),
         new(NotificationKind.DirectiveCancelled, "Directives", "Directive cancelled", "A directive assigned to you was cancelled"),
 
         // Security

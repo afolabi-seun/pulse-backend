@@ -86,6 +86,9 @@ public static class CapabilityRegistry
     /// <summary>Who sees the Roles screen: mirrors the roles.view seed. It only drives the frontend's
     /// nav and route; RolesController enforces the real permission.</summary>
     public const string RolesAccess           = "roles-access";
+    /// <summary>Leadership and Operating Executive: drives the frontend's Directives nav and route
+    /// (department heads reach it through any-head). Authorization is directives.* and DirectivePolicy.</summary>
+    public const string DirectivesAccess      = "directives-access";
     public const string PersonalTaskCreator   = "personal-task-creator";
 
     public static readonly IReadOnlyDictionary<string, Capability> All = new Dictionary<string, Capability>
@@ -181,6 +184,10 @@ public static class CapabilityRegistry
         [RolesAccess] = new(
             new HashSet<string>(Roles.UserManagementGlobalRoles),
             "Roles access required."),
+
+        [DirectivesAccess] = new(
+            new HashSet<string> { Roles.Leadership, Roles.OperatingExecutive },
+            "Directives access required."),
 
         [ExecutiveRead] = new(
             new HashSet<string> { Roles.Executive, Roles.Leadership, Roles.OperatingExecutive },

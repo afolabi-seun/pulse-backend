@@ -1,3 +1,6 @@
+using Pulse.Domain.Permissions;
+using Pulse.Domain.Directives;
+using Pulse.Application.Directives;
 using Pulse.Application.Auth;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
@@ -21,6 +24,9 @@ public class GetLeadershipReportHandler : IRequestHandler<GetLeadershipReportQue
     private readonly ITeamRepository _teams;
     private readonly IProjectRepository _projects;
     private readonly ITimeEntryRepository _timeEntries;
+    private readonly IDirectiveRepository _directives;
+    private readonly IDepartmentRepository _departments;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public GetLeadershipReportHandler(
         IEngineerRepository engineers,
@@ -30,7 +36,10 @@ public class GetLeadershipReportHandler : IRequestHandler<GetLeadershipReportQue
         OverworkThresholds thresholds,
         ITeamRepository teams,
         IProjectRepository projects,
-        ITimeEntryRepository timeEntries)
+        ITimeEntryRepository timeEntries,
+        IDirectiveRepository directives,
+        IDepartmentRepository departments,
+        IRoleAccessResolver roleAccess)
     {
         _engineers = engineers;
         _tasks = tasks;
@@ -40,6 +49,9 @@ public class GetLeadershipReportHandler : IRequestHandler<GetLeadershipReportQue
         _teams = teams;
         _projects = projects;
         _timeEntries = timeEntries;
+        _directives = directives;
+        _departments = departments;
+        _roleAccess = roleAccess;
     }
 
     public async Task<ServiceResult<LeadershipReportDto>> Handle(GetLeadershipReportQuery query, CancellationToken ct)
@@ -153,6 +165,8 @@ public class GetLeadershipReportHandler : IRequestHandler<GetLeadershipReportQue
             })
             .ToList();
 
+        var directiveEntries = await BuildDirectiveEntriesAsync(query.ActorId, today, ct);
+
         return ServiceResult<LeadershipReportDto>.Ok(new LeadershipReportDto(
             weekStart.ToString("yyyy-MM-dd"),
             totalDeliveredPoints,
@@ -160,6 +174,56 @@ public class GetLeadershipReportHandler : IRequestHandler<GetLeadershipReportQue
             engineerEntries,
             escalationEntries,
             blockerEntries,
+            directiveEntries,
             IsCallerDepartmentScoped: deptEngineerIds is not null));
+    }
+
+    /// <summary>RP-01. Independent of the deptEngineerIds scoping above (that one governs
+    /// Engineers/Escalations/Blockers and over-includes HeadOfPmo/ProjectManager/HeadOfProduct as
+    /// "org-wide") — directives.view's own real seed only reaches Leadership, the Operating
+    /// Executive and the seven department-head roles, so this resolves its own scope via
+    /// DirectivePolicy.FilterVisibleAsync, the exact same shape ListDirectivesQuery uses.</summary>
+    private async Task<IReadOnlyList<DirectiveReportEntry>> BuildDirectiveEntriesAsync(Guid actorId, DateOnly today, CancellationToken ct)
+    {
+        var resolved = await _roleAccess.ResolveAsync(actorId, ct);
+        if (!resolved.TryGetValue("directives.view", out var scope))
+            return [];
+
+        var all = (await _directives.ListAllAsync(ct)).Where(d => d.Status != DirectiveStatus.Cancelled).ToList();
+        var visible = await DirectivePolicy.FilterVisibleAsync(all, actorId, scope, _departments, ct);
+        if (visible.Count == 0)
+            return [];
+
+        var allDepartments = await _departments.ListAllAsync(ct);
+        // Department heads' names are looked up too: a department directive is shown against its head.
+        var engineerIds = visible.Select(d => d.AssignedToEngineerId)
+            .Concat(allDepartments.Select(d => d.HeadId))
+            .OfType<Guid>().Distinct().ToList();
+        var namesById = engineerIds.Count > 0
+            ? (await _engineers.GetByIdsAsync(engineerIds, ct)).ToDictionary(e => e.Id, e => e.Name)
+            : new Dictionary<Guid, string>();
+        var departmentNameById = allDepartments.ToDictionary(d => d.Id, d => d.Name);
+        var departmentHeadNameById = allDepartments
+            .Where(d => d.HeadId.HasValue)
+            .ToDictionary(d => d.Id, d => namesById.TryGetValue(d.HeadId!.Value, out var n) ? n : null);
+
+        const int atRiskWindowDays = 3;
+
+        return visible.Select(d =>
+        {
+            var reportStatus = d.Status == DirectiveStatus.Done ? "Done"
+                : d.DueDate < today ? "Overdue"
+                : d.DueDate.DayNumber - today.DayNumber <= atRiskWindowDays ? "AtRisk"
+                : "OnTrack";
+
+            var assignedToName = d.AssignedToEngineerId is Guid peerId
+                ? namesById.GetValueOrDefault(peerId)
+                : d.AssignedToDepartmentId is Guid deptId ? departmentHeadNameById.GetValueOrDefault(deptId) : null;
+
+            return new DirectiveReportEntry(
+                d.Id, d.Title,
+                d.AssignedToDepartmentId is Guid dId ? departmentNameById.GetValueOrDefault(dId) : null,
+                d.AssignedToEngineerId, assignedToName, d.DueDate, reportStatus);
+        }).OrderBy(e => e.DueDate).ToList();
     }
 }

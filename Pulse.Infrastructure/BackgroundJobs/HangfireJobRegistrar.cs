@@ -1,3 +1,4 @@
+using Pulse.Application.Directives;
 using Pulse.Application.Alerts;
 using Pulse.Application.Automations;
 using Pulse.Application.CheckIns;
@@ -78,6 +79,12 @@ public static class HangfireJobRegistrar
         // 09:00 daily — RB-05: warns both the holder and the assigner 3 days before an end-dated role expires
         manager.AddOrUpdate<OrganizationJobRunner<RoleAssignmentExpiryReminderJob>>(
             "role-assignment-expiry-reminder",
+            r => r.RunForAllOrganizationsAsync(CancellationToken.None),
+            "0 9 * * *");
+
+        // 09:00 daily — directives due in 3 days or today, and newly overdue ones
+        manager.AddOrUpdate<OrganizationJobRunner<DirectiveReminderJob>>(
+            "directive-reminder",
             r => r.RunForAllOrganizationsAsync(CancellationToken.None),
             "0 9 * * *");
 

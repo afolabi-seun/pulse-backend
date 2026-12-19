@@ -104,4 +104,10 @@ public static class NotificationKind
     /// a prompt, not an automatic close (decision 4: the head confirms it's done). See
     /// DirectiveProgressNotifier.</summary>
     public const string DirectiveAllLinkedTasksDone = "directive_all_linked_tasks_done";
+    /// <summary>NT-03: sent to both the assigner and the assignee side, 3 days before a directive's
+    /// due date and again on the due date itself. See DirectiveReminderJob.</summary>
+    public const string DirectiveDueDateReminder = "directive_due_date_reminder";
+    /// <summary>NT-02: sent to the assigner once a directive becomes overdue — once, not re-sent
+    /// every day it stays overdue. See DirectiveReminderJob.</summary>
+    public const string DirectiveOverdue = "directive_overdue";
 }
