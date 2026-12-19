@@ -24,9 +24,11 @@ public class UserManagementRoleSeedParityTests : IntegrationTestBase, IClassFixt
     // role -> a role it may create, or null if it has no users.manage access at all.
     public static TheoryData<string, string?> CreateUserCases => new()
     {
-        { Roles.HeadOfPmo, Roles.HeadOfRnD },          // org-wide: may create any role
-        { Roles.ProjectManager, Roles.HeadOfRnD },
-        { Roles.HeadOfProduct, Roles.HeadOfRnD },
+        // Org-wide callers may create any role. product_manager is one no department head but their
+        // own could create, and it isn't sensitive (sensitive roles can't be created directly).
+        { Roles.HeadOfPmo, Roles.ProductManager },
+        { Roles.ProjectManager, Roles.ProductManager },
+        { Roles.HeadOfProduct, Roles.ProductManager },
         { Roles.HeadOfRnD, Roles.Engineer },
         { Roles.HeadOfFunctional, Roles.Engineer },
         { Roles.HeadOfCoreBanking, Roles.Engineer },

@@ -83,6 +83,14 @@ public static class NotificationKind
     /// <summary>RB-05: sent to both the role holder and whoever assigned it, 3 days before an
     /// end-dated RoleAssignment expires. See RoleAssignmentExpiryReminderJob.</summary>
     public const string RoleAssignmentExpiringSoon = "role_assignment_expiring_soon";
+    /// <summary>Sent to the other approvers when a sensitive role is asked for.</summary>
+    public const string RoleAssignmentRequested = "role_assignment_requested";
+    /// <summary>Sent to the requester once their role request is approved.</summary>
+    public const string RoleAssignmentApproved = "role_assignment_approved";
+    /// <summary>Sent to the requester once their role request is rejected.</summary>
+    public const string RoleAssignmentRejected = "role_assignment_rejected";
+    /// <summary>Sent to the requester when their role request lapses undecided.</summary>
+    public const string RoleAssignmentExpired = "role_assignment_expired";
     /// <summary>Sent to a directive's assignee (a peer) or the target department's head when it's
     /// first assigned, or reassigned to a new one. NT-01. See CreateDirectiveCommand,
     /// AssignDirectiveToDepartmentsCommand and ReassignDirectiveCommand's siblings.</summary>
