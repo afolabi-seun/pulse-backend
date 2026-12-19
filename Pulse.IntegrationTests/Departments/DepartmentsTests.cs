@@ -82,6 +82,33 @@ public class DepartmentsTests : IntegrationTestBase, IClassFixture<PulseWebAppli
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"role '{role}' should not hold departments.manage");
     }
 
+    [Theory]
+    [InlineData(Roles.Leadership)]
+    [InlineData(Roles.OperatingExecutive)]
+    [InlineData(Roles.HeadOfRnD)]
+    public async Task Directive_viewers_can_list_departments_but_not_change_them(string role)
+    {
+        await SeedEngineerAsync($"dept_reader_{role}@pulse.io", role);
+        var client = await AuthenticatedClientAsync($"dept_reader_{role}@pulse.io");
+
+        var list = await client.GetAsync("/api/v1/departments");
+        list.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var create = await client.PostAsJsonAsync("/api/v1/departments", new { name = $"Not allowed {role}" });
+        create.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task A_role_that_sees_no_directives_cannot_list_departments()
+    {
+        await SeedEngineerAsync("dept_reader_engineer@pulse.io", Roles.Engineer);
+        var client = await AuthenticatedClientAsync("dept_reader_engineer@pulse.io");
+
+        var response = await client.GetAsync("/api/v1/departments");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     [Fact]
     public async Task HeadOfPmo_can_deactivate_and_reactivate_a_department()
     {
