@@ -18,9 +18,12 @@ public class GetTaskHandler : IRequestHandler<GetTaskQuery, ServiceResult<TaskDt
     private readonly IProjectAccessPolicy _access;
     private readonly IRoleAccessResolver _roleAccess;
 
+    private readonly IDirectiveRepository _directives;
     public GetTaskHandler(ITaskRepository tasks, IProjectRepository projects, IEngineerRepository engineers,
-        ITeamRepository teams, ISubtaskRepository subtasks, IProjectAccessPolicy access, IRoleAccessResolver roleAccess)
+        ITeamRepository teams, ISubtaskRepository subtasks, IProjectAccessPolicy access, IRoleAccessResolver roleAccess,
+        IDirectiveRepository directives)
     {
+        _directives = directives;
         _tasks = tasks;
         _projects = projects;
         _engineers = engineers;
@@ -100,11 +103,15 @@ public class GetTaskHandler : IRequestHandler<GetTaskQuery, ServiceResult<TaskDt
             canApprovePrApproval = await PrApprovalPolicy.IsAuthorizedAsync(task, query.ActorId, query.ActorRole, _engineers, _teams, ct);
         }
 
+        // BD-05: the task shows its directive's title and nothing else about it.
+        var directiveTitle = task.DirectiveId is Guid directiveId
+            ? (await _directives.GetByIdAsync(directiveId, ct))?.Title : null;
+
         var dto = TaskDto.From(task, project?.Name, assignee?.Name, creator?.Name, canRejectQa, reactivatedBy?.Name,
             subtasksDone, subtasksTotal, project?.Code, backendAssignee?.Name,
             pendingRejectionActor?.Name, pendingRejectionResponder?.Name,
             pendingPrApprovalRequestedByName, pendingPrApprovalDelegatedToName,
-            pendingPrApprovalApproverNames, canApprovePrApproval) with { IsPersonal = project?.PersonalOwnerId is not null };
+            pendingPrApprovalApproverNames, canApprovePrApproval, directiveTitle) with { IsPersonal = project?.PersonalOwnerId is not null };
 
         // In QA with nothing to review it: the QA task was deleted (or never existed). The page offers a way back instead of a link to nowhere.
         if (task.Status == Domain.Tasks.TaskStatus.InQa && (!task.QaTaskId.HasValue || await _tasks.GetByIdAsync(task.QaTaskId.Value, ct) is null))

@@ -76,7 +76,10 @@ public record TaskDto(
     /// <summary>Points earned so far: points times effective progress.</summary>
     decimal EarnedPoints = 0m,
     /// <summary>True when the checklist, not a manual step, is setting the progress.</summary>
-    bool ProgressFromChecklist = false)
+    bool ProgressFromChecklist = false,
+    Guid? DirectiveId = null,
+    /// <summary>BD-05: the only directive detail a task shows.</summary>
+    string? DirectiveTitle = null)
 {
     /// <summary>Display key combining the owning project's Code with this task's own TaskNumber
     /// (e.g. "NOTIF-011") — null when the caller didn't resolve ProjectCode (most action-command
@@ -90,7 +93,7 @@ public record TaskDto(
         string? backendAssigneeName = null, string? pendingRejectionActorName = null,
         string? pendingRejectionRespondedByName = null, string? pendingPrApprovalRequestedByName = null,
         string? pendingPrApprovalDelegatedToName = null, IReadOnlyList<string>? pendingPrApprovalApproverNames = null,
-        bool canApprovePrApproval = false) => new(
+        bool canApprovePrApproval = false, string? directiveTitle = null) => new(
         t.Id, t.Title, t.Description, t.AcceptanceCriteria, t.Severity?.ToString(),
         t.Points, t.TaskNumber, t.ExternalReference, t.DueDate, t.ActualEndDate,
         Camel(t.Status.ToString()), Camel(t.Type.ToString()), t.ProjectId, t.EpicId,
@@ -115,7 +118,9 @@ public record TaskDto(
         ProgressPercent: t.ProgressPercent,
         EffectiveProgress: TaskProgress.Effective(t.Status, t.ProgressPercent, subtasksDone ?? 0, subtasksTotal ?? 0),
         EarnedPoints: t.EarnedPoints,
-        ProgressFromChecklist: (subtasksTotal ?? 0) > 0 && t.Status is Domain.Tasks.TaskStatus.Active or Domain.Tasks.TaskStatus.Blocked or Domain.Tasks.TaskStatus.Paused);
+        ProgressFromChecklist: (subtasksTotal ?? 0) > 0 && t.Status is Domain.Tasks.TaskStatus.Active or Domain.Tasks.TaskStatus.Blocked or Domain.Tasks.TaskStatus.Paused,
+        DirectiveId: t.DirectiveId,
+        DirectiveTitle: t.DirectiveId.HasValue ? directiveTitle : null);
 
     private static string Camel(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 }

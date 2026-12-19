@@ -43,11 +43,14 @@ public class ListTasksHandler : IRequestHandler<ListTasksQuery, ServiceResult<Pa
     private readonly OverworkThresholds  _thresholds;
     private readonly IRoleAccessResolver _roleAccess;
 
+    private readonly IDirectiveRepository _directives;
     public ListTasksHandler(ITaskRepository tasks, IEngineerRepository engineers,
         IProjectRepository projects, ITeamRepository teams, ISprintRepository sprints,
         ISubtaskRepository subtasks, IProjectAccessPolicy access, OverworkThresholds thresholds,
-        IRoleAccessResolver roleAccess)
+        IRoleAccessResolver roleAccess,
+        IDirectiveRepository directives)
     {
+        _directives = directives;
         _tasks     = tasks;
         _engineers = engineers;
         _projects  = projects;
@@ -321,6 +324,11 @@ public class ListTasksHandler : IRequestHandler<ListTasksQuery, ServiceResult<Pa
             ? (await _engineers.GetByIdsAsync(assigneeIds, ct)).ToDictionary(e => e.Id, e => e.Name)
             : new Dictionary<Guid, string>();
 
+        var directiveIds = items.Where(t => t.DirectiveId.HasValue).Select(t => t.DirectiveId!.Value).Distinct().ToList();
+        var directiveTitles = directiveIds.Count > 0
+            ? await _directives.GetTitlesByIdsAsync(directiveIds, ct)
+            : new Dictionary<Guid, string>();
+
         var subtaskCounts = await _subtasks.CountsByTaskIdsAsync(items.Select(t => t.Id), ct);
 
         return items.Select(t =>
@@ -333,7 +341,8 @@ public class ListTasksHandler : IRequestHandler<ListTasksQuery, ServiceResult<Pa
                 t.CreatedById.HasValue && engineerNames.TryGetValue(t.CreatedById.Value, out var cName) ? cName : null,
                 subtasksDone: hasSubtasks ? counts.Done : null,
                 subtasksTotal: hasSubtasks ? counts.Total : null,
-                projectCode: projectCodes.TryGetValue(t.ProjectId, out var pCode) ? pCode : null) with { IsPersonal = personalIds.Contains(t.ProjectId) };
+                projectCode: projectCodes.TryGetValue(t.ProjectId, out var pCode) ? pCode : null,
+                directiveTitle: t.DirectiveId.HasValue && directiveTitles.TryGetValue(t.DirectiveId.Value, out var dTitle) ? dTitle : null) with { IsPersonal = personalIds.Contains(t.ProjectId) };
         }).ToList();
     }
 }

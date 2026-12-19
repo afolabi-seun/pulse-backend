@@ -33,7 +33,7 @@ public class GetTeamThroughputHandler : IRequestHandler<GetTeamThroughputQuery, 
         // Executive is read-only org-wide via its own explicit check rather than joining
         // ProjectAccessPolicy.GlobalRoles, since that set also gates writes elsewhere and
         // Executive must never inherit those (mirrors ListProjectsQuery).
-        if (query.ActorRole is not (Roles.Executive or Roles.HR) && !await _access.CanAccessTeamAsync(query.TeamId, query.ActorId, query.ActorRole, ct))
+        if (!Roles.HasExecutiveReadAccess(query.ActorRole) && query.ActorRole != Roles.HR && !await _access.CanAccessTeamAsync(query.TeamId, query.ActorId, query.ActorRole, ct))
             return ServiceResult<IReadOnlyList<ThroughputWeekDto>>.Fail("FORBIDDEN", "You do not have access to this team.");
 
         var points = await _tasks.GetWeeklyThroughputByTeamAsync(query.TeamId, ct);

@@ -58,6 +58,8 @@ public class GetMetaHandler : IRequestHandler<GetMetaQuery, ServiceResult<AppMet
         new(Roles.Executive,      "Executive",       5, false, "Executive",   null, false, false),
         new(Roles.HR,             "HR",              6, false, "HR",          null, false, false),
         new(Roles.Accountant,     "Accountant",       7, false, "Accounting",  null, false, false),
+        new(Roles.Leadership,     "Leadership",       8, false, "Leadership",  null, false, false),
+        new(Roles.OperatingExecutive, "Operating Executive", 9, false, "Leadership", null, false, false),
     ];
 
     private static readonly IReadOnlyList<EnumMetaDto> TaskStatusMeta =

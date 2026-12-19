@@ -54,12 +54,15 @@ public class EstimationVoteRoleSeedParityTests : IntegrationTestBase, IClassFixt
         // tasks.edit/tasks.view's equivalent unseeded roles. Unlike tasks.view, SubmitVoteHandler has
         // no IsOrgReadOnlyViewer bypass at all, so Executive/HR/Accountant land here too, not in the
         // organisation-wide bucket.
-        restrictedRoles.ExceptWith([Roles.Engineer, Roles.Designer, Roles.Executive, Roles.HR, Roles.Accountant]);
+        restrictedRoles.ExceptWith([
+            Roles.Engineer, Roles.Designer, Roles.Executive, Roles.HR, Roles.Accountant,
+            Roles.Leadership, Roles.OperatingExecutive,
+        ]);
 
         var seededOrganisationRoles = await RolesGrantedScopeAsync("Organisation");
         var seededRestrictedRoles = (await RolesGrantedScopeAsync("Team")).Union(await RolesGrantedScopeAsync("Department"));
 
-        // Unlike tasks.view/wiki.view, the two dormant Directives v2 roles (leadership,
+        // Unlike tasks.view/wiki.view, the two Directives v2 roles (leadership,
         // operating_executive) carry no estimation.vote grant at all — Cadence's own migration
         // never touched them either, confirmed directly against RoleCatalogSeed.cs.
         seededOrganisationRoles.Should().BeEquivalentTo(organisationRoles,

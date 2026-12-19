@@ -43,7 +43,7 @@ public class GetTeamPerformanceHandler : IRequestHandler<GetTeamPerformanceQuery
 
     public async Task<ServiceResult<IReadOnlyList<PerformanceMetricsDto>>> Handle(GetTeamPerformanceQuery query, CancellationToken ct)
     {
-        if (query.ActorRole is not (Roles.Executive or Roles.HR))
+        if (!Roles.HasExecutiveReadAccess(query.ActorRole) && query.ActorRole != Roles.HR)
         {
             // RBAC port (RB-20): resolved "performance.view" permission+scope, not a role-name check.
             var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);

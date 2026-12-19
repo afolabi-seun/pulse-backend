@@ -1,3 +1,4 @@
+using Pulse.Application.Directives;
 using System.Text.Json;
 using Pulse.Application.Auth;
 using Pulse.Application.CheckIns;
@@ -64,6 +65,8 @@ public class UpdateTaskHandler : IRequestHandler<UpdateTaskCommand, ServiceResul
     private readonly INotificationDispatcher _notify;
     private readonly IRoleAccessResolver _roleAccess;
 
+    private readonly IDirectiveRepository _directives;
+    private readonly IDepartmentRepository _departments;
     public UpdateTaskHandler(
         ITaskRepository tasks,
         IEngineerRepository engineers,
@@ -78,8 +81,12 @@ public class UpdateTaskHandler : IRequestHandler<UpdateTaskCommand, ServiceResul
         ICheckInRepository checkIns,
         ITeamRepository teams,
         INotificationDispatcher notify,
-        IRoleAccessResolver roleAccess)
+        IRoleAccessResolver roleAccess,
+        IDirectiveRepository directives,
+        IDepartmentRepository departments)
     {
+        _directives = directives;
+        _departments = departments;
         _notify = notify;
         _tasks = tasks;
         _engineers = engineers;
@@ -335,6 +342,12 @@ public class UpdateTaskHandler : IRequestHandler<UpdateTaskCommand, ServiceResul
                 await _notify.EmailAsync(qaParentEngineer.Id, NotificationKind.QaAccepted, new NotificationEmail(qaParentEngineer.Email, $"QA passed: {qaAcceptedParent.Title}", EmailTemplate.Layout(body)), ct);
             }
         }
+
+        // BD-08: prompt the directive's assignee side once every linked task is done, whether this
+        // task was marked done or finished by its QA task being accepted.
+        foreach (var directiveId in new[] { wasMarkedDone ? task.DirectiveId : null, qaAcceptedParent?.DirectiveId }.Distinct())
+            await DirectiveProgressNotifier.NotifyIfAllLinkedTasksDoneAsync(
+                directiveId, _tasks, _directives, _departments, _engineers, _notify, ct);
 
         // Task marked done — notify assignees of dependent tasks that are now fully unblocked.
         if (wasMarkedDone)

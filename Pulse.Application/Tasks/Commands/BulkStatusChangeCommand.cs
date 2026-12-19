@@ -1,3 +1,5 @@
+using Pulse.Application.Notifications;
+using Pulse.Application.Directives;
 using Pulse.Application.CheckIns;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
@@ -23,9 +25,21 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
     private readonly ICheckInRepository _checkIns;
     private readonly IRoleAccessResolver _roleAccess;
 
+    private readonly IDirectiveRepository _directives;
+    private readonly IDepartmentRepository _departments;
+    private readonly IEngineerRepository _engineers;
+    private readonly INotificationDispatcher _notify;
     public BulkStatusChangeHandler(ITaskRepository tasks, IAuditLogRepository auditLog, IProjectAccessPolicy access, ICheckInRepository checkIns,
-        IRoleAccessResolver roleAccess)
+        IRoleAccessResolver roleAccess,
+        IDirectiveRepository directives,
+        IDepartmentRepository departments,
+        IEngineerRepository engineers,
+        INotificationDispatcher notify)
     {
+        _directives = directives;
+        _departments = departments;
+        _engineers = engineers;
+        _notify = notify;
         _tasks   = tasks;
         _auditLog = auditLog;
         _access = access;
@@ -47,6 +61,7 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
         var scope = resolved.TryGetValue("tasks.edit", out var granted) ? granted : (Scope?)null;
 
         var changed = 0;
+        var directiveIdsToCheck = new HashSet<Guid>();
         foreach (var taskId in command.TaskIds.Distinct())
         {
             var task = await _tasks.GetByIdAsync(taskId, ct);
@@ -62,6 +77,8 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
                 if (command.TargetStatus == "done" && task.Status != DomainTaskStatus.Done)
                 {
                     task.MarkDone(command.ActorId);
+                    if (task.DirectiveId is Guid directiveId)
+                        directiveIdsToCheck.Add(directiveId);
                     await AutoCheckIn.EnsureForTaskCompletionAsync(_checkIns, command.ActorId, task.ProjectId, task.Title, ct);
                     await _auditLog.LogAsync("TASK_BULK_DONE", command.ActorId, command.IpAddress,
                         $"Task '{taskId}' bulk-marked done", ct);
@@ -76,6 +93,8 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
                         if (parentTask?.Status == DomainTaskStatus.InQa)
                         {
                             parentTask.AcceptQa(command.ActorId);
+                            if (parentTask.DirectiveId is Guid parentDirectiveId)
+                                directiveIdsToCheck.Add(parentDirectiveId);
                             await _auditLog.LogAsync("QA_ACCEPTED", command.ActorId, command.IpAddress,
                                 $"QA accepted for task '{parentTask.Id}' via bulk-closed QA task '{taskId}'.", ct);
                         }
@@ -97,6 +116,10 @@ public class BulkStatusChangeHandler : IRequestHandler<BulkStatusChangeCommand, 
 
         if (changed > 0)
             await _tasks.SaveChangesAsync(ct);
+
+        foreach (var directiveId in directiveIdsToCheck)
+            await DirectiveProgressNotifier.NotifyIfAllLinkedTasksDoneAsync(
+                directiveId, _tasks, _directives, _departments, _engineers, _notify, ct);
 
         return ServiceResult<int>.Ok(changed);
     }

@@ -11,7 +11,7 @@ public class CreateUserRequestValidator : AbstractValidator<UsersController.Crea
     [
         Roles.Engineer, Roles.Designer, Roles.TeamLead, Roles.ProductManager, Roles.ProjectManager,
         Roles.HeadOfRnD, Roles.HeadOfProduct, Roles.HeadOfDesign, Roles.HeadOfPmo, Roles.HeadOfFunctional, Roles.HeadOfCoreBanking, Roles.HeadOfInfraDevOps,
-        Roles.Executive, Roles.HR, Roles.Accountant,
+        Roles.Executive, Roles.HR, Roles.Accountant, Roles.Leadership, Roles.OperatingExecutive,
     ];
 
     public CreateUserRequestValidator()
@@ -22,10 +22,10 @@ public class CreateUserRequestValidator : AbstractValidator<UsersController.Crea
             .WithMessage($"Role must be one of: {string.Join(", ", ValidRoles)}");
         RuleFor(x => x.BaselinePoints).GreaterThan(0);
         RuleFor(x => x.BaselineCycleDays).GreaterThan(0);
-        // Executive, HR, and Accountant are the roles explicitly designed to have no team — org-wide,
+        // The org-wide read-only roles (Roles.IsOrgReadOnlyViewer) are the ones explicitly designed to have no team — org-wide,
         // read-only stakeholders rather than members of any team. Every other role still requires one.
         RuleFor(x => x.TeamId).NotNull().WithMessage("Team is required.")
-            .When(x => x.Role is not (Roles.Executive or Roles.HR or Roles.Accountant));
+            .When(x => !Roles.IsOrgReadOnlyViewer(x.Role));
         RuleFor(x => x.Discipline)
             .Must(d => d is not null && Enum.TryParse<Discipline>(d, ignoreCase: true, out _))
             .When(x => x.IsQa)

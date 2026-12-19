@@ -91,6 +91,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDepartmentThresholdRepository, DepartmentThresholdRepository>();
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+        services.AddScoped<IDirectiveRepository, DirectiveRepository>();
         services.AddScoped<ISprintRepository, SprintRepository>();
         services.AddScoped<IEpicRepository, EpicRepository>();
         services.AddScoped<ITaskDependencyRepository, TaskDependencyRepository>();
@@ -229,6 +230,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SendEmailJob>();
         services.AddScoped<OverworkDigestJob>();
         services.AddScoped<EscalationDigestJob>();
+        services.AddScoped<Pulse.Application.Directives.DirectiveReminderJob>();
         services.AddScoped<PausedTaskReminderJob>();
         services.AddScoped<Pulse.Application.RoleManagement.RoleAssignmentExpiryReminderJob>();
         // Thresholds are per organization: a singleton cache, resolved per request for the caller's org.

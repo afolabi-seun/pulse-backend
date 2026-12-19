@@ -22,7 +22,7 @@ public class ListEngineersHandler : IRequestHandler<ListEngineersQuery, ServiceR
     {
         IReadOnlyList<(Domain.Engineers.Engineer Engineer, int ActiveTasks, int TotalPoints)> rows;
 
-        if (request.CallerRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct or Roles.Executive or Roles.HR or Roles.Accountant)
+        if (request.CallerRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct || Roles.IsOrgReadOnlyViewer(request.CallerRole))
         {
             rows = await _engineers.ListWithWorkloadAsync(ct: ct);
         }

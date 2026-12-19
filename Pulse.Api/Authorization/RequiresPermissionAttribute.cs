@@ -23,6 +23,12 @@ public class RequiresPermissionAttribute : Attribute, IAsyncAuthorizationFilter
     private readonly string _permissionKey;
     private readonly Scope _minimumScope;
 
+    /// <summary>A second permission that also grants access, for a read that two different jobs need.</summary>
+    public string? OrPermissionKey { get; init; }
+
+    /// <summary>The minimum scope for <see cref="OrPermissionKey"/>.</summary>
+    public Scope OrMinimumScope { get; init; }
+
     public RequiresPermissionAttribute(string permissionKey, Scope minimumScope)
     {
         _permissionKey = permissionKey;
@@ -46,7 +52,9 @@ public class RequiresPermissionAttribute : Attribute, IAsyncAuthorizationFilter
             ? await resolver.ResolveAsync(engineerId, context.HttpContext.RequestAborted)
             : null;
 
-        if (resolved is null || !resolved.TryGetValue(_permissionKey, out var grantedScope) || grantedScope < _minimumScope)
+        bool Holds(string key, Scope minimum) => resolved is not null && resolved.TryGetValue(key, out var granted) && granted >= minimum;
+
+        if (!Holds(_permissionKey, _minimumScope) && !(OrPermissionKey is not null && Holds(OrPermissionKey, OrMinimumScope)))
         {
             context.Result = new ObjectResult(
                 ApiResponse<object>.Failure("FORBIDDEN", $"'{_permissionKey}' at {_minimumScope} scope or wider is required."))

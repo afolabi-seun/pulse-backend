@@ -37,7 +37,7 @@ public class GetTaskHandlerTests
     }
 
     private GetTaskHandler CreateHandler() =>
-        new(_tasks.Object, _projects.Object, _engineers.Object, _teams.Object, _subtasks.Object, _access.Object, _roleAccess.Object);
+        new(_tasks.Object, _projects.Object, _engineers.Object, _teams.Object, _subtasks.Object, _access.Object, _roleAccess.Object, Mock.Of<Pulse.Application.Common.Interfaces.IDirectiveRepository>());
 
     private (PulseTask Parent, PulseTask Qa) InQaPair(Guid? qaAssigneeId)
     {
