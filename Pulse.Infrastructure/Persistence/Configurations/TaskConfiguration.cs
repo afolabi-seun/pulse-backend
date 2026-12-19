@@ -39,6 +39,8 @@ public class TaskConfiguration : IEntityTypeConfiguration<PulseTask>
         builder.Property(t => t.RequiresFrontendHandoff).HasColumnName("requires_frontend_handoff").IsRequired().HasDefaultValue(false);
         builder.Property(t => t.CurrentStage).HasColumnName("current_stage")
             .HasConversion<string>().HasMaxLength(20);
+        builder.Property(t => t.DirectiveId).HasColumnName("directive_id");
+        builder.HasIndex(t => t.DirectiveId).HasDatabaseName("ix_tasks_directive_id");
         builder.Property(t => t.ParentTaskId).HasColumnName("parent_task_id");
         builder.Property(t => t.QaTaskId).HasColumnName("qa_task_id");
         builder.Property(t => t.ArchivedAt).HasColumnName("archived_at");

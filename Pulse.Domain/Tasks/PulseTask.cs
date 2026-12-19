@@ -37,6 +37,9 @@ public class PulseTask : Entity
     /// reassigned. Null for a task that's never had a frontend handoff.</summary>
     public Guid? BackendAssigneeId { get; private set; }
     public Guid? ParentTaskId { get; private set; }
+    /// <summary>The directive this task delivers, if any (BD-02). At most one; separate from
+    /// <see cref="ParentTaskId"/>, which is reserved for the QA review subtask.</summary>
+    public Guid? DirectiveId { get; private set; }
     public Guid? QaTaskId { get; private set; }
     public string? ReactivationReason { get; private set; }
     public Guid? ReactivatedByEngineerId { get; private set; }
@@ -272,6 +275,20 @@ public class PulseTask : Entity
             throw new DomainException("Cannot log time on a blocked task.");
         if (Status == TaskStatus.Backlog)
             throw new DomainException("This task is still in the Backlog (not estimated or not started yet), so time can't be logged against it.");
+    }
+
+    /// <summary>Links or unlinks this task to a directive (BD-01/02). A QA-review subtask (one with
+    /// its own <see cref="ParentTaskId"/>) can't carry its own link — the original work task does.
+    /// <paramref name="reason"/> is recorded only when set (BD-04: required by the caller when the
+    /// task's current due date is already past the directive's).</summary>
+    public void SetDirectiveId(Guid? directiveId, Guid actorId, string? reason = null)
+    {
+        if (directiveId.HasValue && ParentTaskId.HasValue)
+            throw new DomainException("A QA review task cannot itself be linked to a directive.");
+
+        var old = DirectiveId?.ToString();
+        DirectiveId = directiveId;
+        _history.Add(TaskHistory.Record(Id, "directive_id", old, directiveId?.ToString(), actorId, reason: reason));
     }
 
     public void MarkDone(Guid actorId)

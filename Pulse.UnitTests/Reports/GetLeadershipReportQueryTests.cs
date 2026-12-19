@@ -25,8 +25,19 @@ public class GetLeadershipReportQueryTests
         new(_calculator, _overrides.Object, _departmentThresholds.Object, _teams.Object);
     private readonly OverworkThresholds _thresholds = new();
 
+    private static Pulse.Application.Common.Interfaces.IRoleAccessResolver NoRoleAccess()
+    {
+        var resolver = new Mock<Pulse.Application.Common.Interfaces.IRoleAccessResolver>();
+        resolver.Setup(r => r.ResolveAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, Pulse.Domain.Permissions.Scope>());
+        return resolver.Object;
+    }
+
     private GetLeadershipReportHandler CreateHandler() => new(
-        _engineers.Object, _tasks.Object, _checkIns.Object, Assessor, _thresholds, _teams.Object, _projects.Object, _timeEntries.Object);
+        _engineers.Object, _tasks.Object, _checkIns.Object, Assessor, _thresholds, _teams.Object, _projects.Object, _timeEntries.Object,
+        Mock.Of<Pulse.Application.Common.Interfaces.IDirectiveRepository>(),
+        Mock.Of<Pulse.Application.Common.Interfaces.IDepartmentRepository>(),
+        NoRoleAccess());
 
     private void SetupMinimalData(IReadOnlyList<Engineer> engineers)
     {

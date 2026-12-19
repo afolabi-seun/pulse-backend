@@ -58,7 +58,7 @@ public class GetProjectPerformanceHandler : IRequestHandler<GetProjectPerformanc
         // Executive is read-only org-wide via its own explicit check rather than joining
         // ProjectAccessPolicy.GlobalRoles, since that set also gates writes elsewhere and
         // Executive must never inherit those (mirrors ListProjectsQuery).
-        if (query.ActorRole is not (Roles.Executive or Roles.HR))
+        if (!Roles.HasExecutiveReadAccess(query.ActorRole) && query.ActorRole != Roles.HR)
         {
             // RBAC port (RB-20): resolved "performance.view" permission+scope, not a role-name check.
             var resolved = await _roleAccess.ResolveAsync(query.ActorId, ct);

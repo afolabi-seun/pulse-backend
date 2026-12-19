@@ -120,7 +120,9 @@ public class TasksEditRoleSeedParityTests : IntegrationTestBase, IClassFixture<P
             sp.GetRequiredService<ICheckInRepository>(),
             sp.GetRequiredService<ITeamRepository>(),
             sp.GetRequiredService<Pulse.Application.Notifications.INotificationDispatcher>(),
-            sp.GetRequiredService<IRoleAccessResolver>());
+            sp.GetRequiredService<IRoleAccessResolver>(),
+            sp.GetRequiredService<Pulse.Application.Common.Interfaces.IDirectiveRepository>(),
+            sp.GetRequiredService<Pulse.Application.Common.Interfaces.IDepartmentRepository>());
 
         var ownResult = await handler.Handle(new UpdateTaskCommand(
             ownTask.Id, "Edit parity own", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,

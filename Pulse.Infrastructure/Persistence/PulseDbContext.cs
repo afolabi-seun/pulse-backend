@@ -1,3 +1,4 @@
+using Pulse.Domain.Directives;
 using Pulse.Application.Overwork;
 using Pulse.Domain.Alerts;
 using Pulse.Domain.Automations;
@@ -64,6 +65,8 @@ public partial class PulseDbContext : DbContext
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<RolePermissionGrant> RolePermissions => Set<RolePermissionGrant>();
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Directive> Directives => Set<Directive>();
+    public DbSet<DirectiveHistory> DirectiveHistory => Set<DirectiveHistory>();
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
     public DbSet<Sprint> Sprints => Set<Sprint>();
     public DbSet<TaskDependency> TaskDependencies => Set<TaskDependency>();

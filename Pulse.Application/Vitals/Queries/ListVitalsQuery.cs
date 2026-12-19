@@ -32,7 +32,7 @@ public class ListVitalsHandler : IRequestHandler<ListVitalsQuery, ServiceResult<
         // Non-PMO department heads see only their department's vitals; PMO/PM/Executive/HR see all.
         string? dept = null;
         if (query.ActorRole is not Roles.HeadOfPmo and not Roles.ProjectManager
-            and not Roles.HeadOfProduct and not Roles.Executive and not Roles.HR)
+            and not Roles.HeadOfProduct and not Roles.HR && !Roles.HasExecutiveReadAccess(query.ActorRole))
         {
             var caller = await _engineers.GetByIdAsync(query.ActorId, ct);
             if (caller?.TeamId is Guid callerTeamId)

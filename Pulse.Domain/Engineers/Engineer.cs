@@ -151,18 +151,30 @@ public static class Roles
     /// can additionally log time and create tasks in projects PMO has added it to as a member.</summary>
     public const string Accountant = "accountant";
 
+    /// <summary>Directives: senior leaders who create directives for each other and for the
+    /// Operating Executive. Otherwise the same read access as Executive. No team.</summary>
+    public const string Leadership = "leadership";
+    /// <summary>Directives: everything Leadership can do, plus assigning directives to departments
+    /// and viewing the Weekly Report. No team.</summary>
+    public const string OperatingExecutive = "operating_executive";
+
+    /// <summary>Executive and the two roles that read what Executive reads. Use this where a query
+    /// singles out Executive for read access; writes must keep checking the exact role.</summary>
+    public static bool HasExecutiveReadAccess(string? role) => role is Executive or Leadership or OperatingExecutive;
+
     /// <summary>The org-wide, read-only, no-team roles. They bypass the write-coupled
     /// ProjectAccessPolicy on READ queries only (Projects, Sprints, Wiki, epics, task detail) —
     /// deliberately not added to ProjectAccessPolicy.GlobalRoles, which ~15 write commands also
     /// read, so adding them there would silently grant write access everywhere. Use this instead
     /// of hard-coding a role list at each read site.</summary>
-    public static bool IsOrgReadOnlyViewer(string? role) => role is Executive or HR or Accountant;
+    public static bool IsOrgReadOnlyViewer(string? role) => HasExecutiveReadAccess(role) || role is HR or Accountant;
 
     /// <summary>All valid role values — used for whitelist validation.</summary>
     public static readonly IReadOnlySet<string> All = new HashSet<string>
     {
         Engineer, TeamLead, Designer, ProductManager, ProjectManager,
         HeadOfRnD, HeadOfProduct, HeadOfDesign, HeadOfPmo, HeadOfFunctional, HeadOfCoreBanking, HeadOfInfraDevOps, Executive, HR, Accountant,
+        Leadership, OperatingExecutive,
     };
 
     /// <summary>Roles that carry department-head level access.</summary>

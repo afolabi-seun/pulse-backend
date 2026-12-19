@@ -22,7 +22,6 @@ namespace Pulse.Api.Controllers;
 [Route("api/v{version:apiVersion}/departments")]
 [Tags("Departments")]
 [EngineerAuth]
-[RequiresPermission("departments.manage", Scope.Organisation)]
 public class DepartmentsController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -32,8 +31,10 @@ public class DepartmentsController : ControllerBase
     public record CreateDepartmentRequest(string Name, Guid? HeadId);
     public record UpdateDepartmentRequest(string? Name, Guid? HeadId, bool? ClearHead, bool? Deactivate);
 
-    /// <summary>Returns every department.</summary>
+    /// <summary>Returns every department. Anyone who can see directives needs the list too, to assign
+    /// and filter them.</summary>
     [HttpGet]
+    [RequiresPermission("departments.manage", Scope.Organisation, OrPermissionKey = "directives.view", OrMinimumScope = Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<DepartmentDto>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
@@ -42,6 +43,7 @@ public class DepartmentsController : ControllerBase
 
     /// <summary>Returns a single department by ID.</summary>
     [HttpGet("{id:guid}", Name = "GetDepartment")]
+    [RequiresPermission("departments.manage", Scope.Organisation, OrPermissionKey = "directives.view", OrMinimumScope = Scope.Department)]
     [ProducesResponseType(typeof(ApiResponse<DepartmentDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -51,6 +53,7 @@ public class DepartmentsController : ControllerBase
 
     /// <summary>Creates a new department, optionally setting its head.</summary>
     [HttpPost]
+    [RequiresPermission("departments.manage", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<DepartmentDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
@@ -64,6 +67,7 @@ public class DepartmentsController : ControllerBase
 
     /// <summary>Renames a department and/or sets or clears its head.</summary>
     [HttpPatch("{id:guid}")]
+    [RequiresPermission("departments.manage", Scope.Organisation)]
     [ProducesResponseType(typeof(ApiResponse<DepartmentDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]

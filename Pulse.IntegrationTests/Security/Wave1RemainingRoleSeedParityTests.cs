@@ -32,7 +32,7 @@ public class Wave1RemainingRoleSeedParityTests : IntegrationTestBase, IClassFixt
     private static readonly string[] TimeViewReachable =
         [Roles.TeamLead, Roles.ProductManager, Roles.ProjectManager, Roles.HeadOfRnD, Roles.HeadOfProduct,
          Roles.HeadOfDesign, Roles.HeadOfPmo, Roles.HeadOfFunctional, Roles.HeadOfCoreBanking, Roles.HeadOfInfraDevOps,
-         Roles.Executive, Roles.HR, Roles.Accountant];
+         Roles.Executive, Roles.HR, Roles.Accountant, Roles.Leadership, Roles.OperatingExecutive];
 
     public static IEnumerable<object[]> AllStarterRoles() => Roles.All.Select(r => new object[] { r });
 

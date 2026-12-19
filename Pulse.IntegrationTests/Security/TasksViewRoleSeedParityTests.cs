@@ -129,7 +129,8 @@ public class TasksViewRoleSeedParityTests : IntegrationTestBase, IClassFixture<P
             sp.GetRequiredService<ITeamRepository>(),
             sp.GetRequiredService<ISubtaskRepository>(),
             sp.GetRequiredService<IProjectAccessPolicy>(),
-            sp.GetRequiredService<IRoleAccessResolver>());
+            sp.GetRequiredService<IRoleAccessResolver>(),
+            sp.GetRequiredService<Pulse.Application.Common.Interfaces.IDirectiveRepository>());
 
         var ownResult = await handler.Handle(new GetTaskQuery(ownTask.Id, actor.Id, role), default);
         var strangerResult = await handler.Handle(new GetTaskQuery(strangerTask.Id, actor.Id, role), default);

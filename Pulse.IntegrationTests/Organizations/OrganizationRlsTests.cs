@@ -105,7 +105,7 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
     public async Task Roles_and_departments_stay_inside_their_organization()
     {
         var world = await SeedAsync();
-        Guid roleId, departmentId;
+        Guid roleId, departmentId, directiveId;
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
@@ -114,7 +114,12 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
             var department = Pulse.Domain.Departments.Department.Create("RLS check dept", Organization.DefaultId);
             db.Roles.Add(role);
             db.Departments.Add(department);
+            var directive = Pulse.Domain.Directives.Directive.Create("RLS check directive", null, null,
+                world.EngineerId, world.EngineerId, new DateOnly(2027, 1, 1), Pulse.Domain.Directives.DirectivePriority.Low);
+            directive.Cancel(world.EngineerId); // one history row
+            db.Directives.Add(directive);
             await db.SaveChangesAsync();
+            directiveId = directive.Id;
             roleId = role.Id;
             departmentId = department.Id;
         }
@@ -124,6 +129,8 @@ public class OrganizationRlsTests : IntegrationTestBase, IClassFixture<PulseWebA
             ("roles", $"id = '{roleId}'"),
             ("role_permissions", $"role_id = '{roleId}'"),
             ("departments", $"id = '{departmentId}'"),
+            ("directives", $"id = '{directiveId}'"),
+            ("directive_history", $"directive_id = '{directiveId}'"),
         };
 
         foreach (var (table, where) in rows)

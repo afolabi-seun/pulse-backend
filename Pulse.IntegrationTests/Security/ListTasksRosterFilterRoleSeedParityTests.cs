@@ -108,7 +108,8 @@ public class ListTasksRosterFilterRoleSeedParityTests : IntegrationTestBase, ICl
             sp.GetRequiredService<ISubtaskRepository>(),
             sp.GetRequiredService<IProjectAccessPolicy>(),
             sp.GetRequiredService<OverworkThresholds>(),
-            sp.GetRequiredService<IRoleAccessResolver>());
+            sp.GetRequiredService<IRoleAccessResolver>(),
+            sp.GetRequiredService<Pulse.Application.Common.Interfaces.IDirectiveRepository>());
 
         var result = await handler.Handle(
             new ListTasksQuery(actor.Id, role, null, null, null, null, null, null, 100, null, IncludeBeforeReportingStart: true), default);

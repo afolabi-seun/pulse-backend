@@ -44,7 +44,7 @@ public class ListEngineersPageHandler : IRequestHandler<ListEngineersPageQuery, 
         // touch the already-correct, already-tested unpaged handler for no behavioral gain here.
         IReadOnlyList<(Domain.Engineers.Engineer Engineer, int ActiveTasks, int TotalPoints)> rows;
 
-        if (query.CallerRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct or Roles.Executive or Roles.HR or Roles.Accountant)
+        if (query.CallerRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct || Roles.IsOrgReadOnlyViewer(query.CallerRole))
         {
             rows = await _engineers.ListWithWorkloadAsync(ct: ct);
         }

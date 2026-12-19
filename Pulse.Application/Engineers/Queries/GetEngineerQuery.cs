@@ -21,7 +21,7 @@ public class GetEngineerHandler : IRequestHandler<GetEngineerQuery, ServiceResul
             return ServiceResult<EngineerDto>.Fail("NOT_FOUND", $"Engineer '{query.EngineerId}' not found.");
 
         if (query.EngineerId != query.ActorId
-            && query.ActorRole is not (Roles.Executive or Roles.HR or Roles.Accountant)
+            && !Roles.IsOrgReadOnlyViewer(query.ActorRole)
             && !CapabilityRegistry.ResolveFor(query.ActorRole).Contains(CapabilityRegistry.PmOrAbove))
         {
             // Not self, not PM+, not Executive/HR/Accountant (all org-wide read, same as ListEngineersHandler)
