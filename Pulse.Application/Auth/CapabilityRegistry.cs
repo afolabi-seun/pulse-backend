@@ -183,7 +183,7 @@ public static class CapabilityRegistry
             "Roles access required."),
 
         [ExecutiveRead] = new(
-            new HashSet<string> { Roles.Executive },
+            new HashSet<string> { Roles.Executive, Roles.Leadership, Roles.OperatingExecutive },
             "Executive access required."),
 
         // HR — read-only, org-wide, its own capability. See the HrRead doc comment above.

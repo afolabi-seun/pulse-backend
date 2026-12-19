@@ -134,7 +134,7 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
             // Team is required — except for Executive/HR/Accountant, the roles explicitly designed
             // to have no team (org-wide, read-only stakeholders, not members of any team). Matches
             // CreateUserRequestValidator's single-user-create rule.
-            if (row.Role is not (Roles.Executive or Roles.HR or Roles.Accountant) && string.IsNullOrWhiteSpace(row.Team))
+            if (!Roles.IsOrgReadOnlyViewer(row.Role) && string.IsNullOrWhiteSpace(row.Team))
             {
                 failures.Add(new ImportRowFailure(rowNum, "Team is required."));
                 continue;

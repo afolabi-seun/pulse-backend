@@ -69,7 +69,7 @@ public class GetLeadershipReportHandler : IRequestHandler<GetLeadershipReportQue
         // matching how every other org-wide reporting query in this codebase treats them.
         // (The org-wide delivered-points headline figures are aggregate velocity, not per-person, so they stay org-wide.)
         var deptEngineerIds = query.ActorRole is Roles.HeadOfPmo or Roles.ProjectManager or Roles.HeadOfProduct
-            or Roles.Executive or Roles.HR or Roles.Accountant
+            or Roles.Executive or Roles.HR or Roles.Accountant or Roles.Leadership or Roles.OperatingExecutive
             ? null
             : await DepartmentScope.EngineerIdsAsync(query.ActorId, _engineers, _teams, ct);
         if (deptEngineerIds is not null)

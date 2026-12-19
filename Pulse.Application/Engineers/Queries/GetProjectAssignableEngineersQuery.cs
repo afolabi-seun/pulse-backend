@@ -34,7 +34,7 @@ public class GetProjectAssignableEngineersHandler : IRequestHandler<GetProjectAs
         if (project is null)
             return ServiceResult<IReadOnlyList<EngineerDto>>.Fail("NOT_FOUND", "Project not found.");
 
-        if (query.ActorRole != Roles.Executive && !await _access.CanAccessProjectAsync(project.Id, query.ActorId, query.ActorRole, ct))
+        if (!Roles.HasExecutiveReadAccess(query.ActorRole) && !await _access.CanAccessProjectAsync(project.Id, query.ActorId, query.ActorRole, ct))
             return ServiceResult<IReadOnlyList<EngineerDto>>.Fail("FORBIDDEN", "You do not have access to this project.");
 
         var candidates = (await ProjectRoster.ListActiveAsync(project, _projects, _engineers, ct))
