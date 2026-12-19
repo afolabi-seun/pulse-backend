@@ -43,7 +43,7 @@ public class ListTasksHandlerTests
     }
 
     private ListTasksHandler CreateHandler() =>
-        new(_tasks.Object, _engineers.Object, _projects.Object, _teams.Object, _sprints.Object, _subtasks.Object, _access.Object, Thresholds, _roleAccess.Object);
+        new(_tasks.Object, _engineers.Object, _projects.Object, _teams.Object, _sprints.Object, _subtasks.Object, _access.Object, Thresholds, _roleAccess.Object, Mock.Of<Pulse.Application.Common.Interfaces.IDirectiveRepository>());
 
     private void ResolveScope(Guid actorId, Scope scope) =>
         _roleAccess

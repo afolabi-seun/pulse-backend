@@ -1856,6 +1856,10 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
+                    b.Property<Guid?>("DirectiveId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("directive_id");
+
                     b.Property<string>("Discipline")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -2040,6 +2044,9 @@ namespace Pulse.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ArchivedAt")
                         .HasDatabaseName("ix_tasks_archived_at");
+
+                    b.HasIndex("DirectiveId")
+                        .HasDatabaseName("ix_tasks_directive_id");
 
                     b.HasIndex("DueDate")
                         .HasDatabaseName("ix_tasks_due_date");

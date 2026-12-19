@@ -30,6 +30,24 @@ public static class DirectiveNaming
         ).ToList();
     }
 
+    public static async Task<IReadOnlyList<LinkedTaskSummaryDto>> ToLinkedTaskDtosAsync(
+        Guid directiveId, ITaskRepository tasks, IEngineerRepository engineers, CancellationToken ct)
+    {
+        var linked = await tasks.GetByDirectiveIdAsync(directiveId, ct);
+        var assigneeIds = linked.Where(t => t.AssigneeId.HasValue).Select(t => t.AssigneeId!.Value).Distinct().ToList();
+        var namesById = assigneeIds.Count > 0
+            ? (await engineers.GetByIdsAsync(assigneeIds, ct)).ToDictionary(e => e.Id, e => e.Name)
+            : new Dictionary<Guid, string>();
+
+        return linked.Select(t => new LinkedTaskSummaryDto(
+            t.Id, t.Title, t.AssigneeId,
+            t.AssigneeId.HasValue ? namesById.GetValueOrDefault(t.AssigneeId.Value) : null,
+            Camel(t.Status.ToString()), t.DueDate)
+        ).ToList();
+    }
+
+    private static string Camel(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
+
     public static async Task<IReadOnlyList<DirectiveHistoryDto>> ToHistoryDtosAsync(
         IReadOnlyList<DirectiveHistory> history, IEngineerRepository engineers, CancellationToken ct)
     {

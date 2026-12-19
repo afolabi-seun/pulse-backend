@@ -32,7 +32,8 @@ public class BulkStatusChangeHandlerTests
     }
 
     private BulkStatusChangeHandler CreateHandler() =>
-        new(_tasks.Object, _auditLog.Object, _access.Object, _checkIns.Object, _roleAccess.Object);
+        new(_tasks.Object, _auditLog.Object, _access.Object, _checkIns.Object, _roleAccess.Object,
+            Mock.Of<Pulse.Application.Common.Interfaces.IDirectiveRepository>(), Mock.Of<Pulse.Application.Common.Interfaces.IDepartmentRepository>(), Mock.Of<Pulse.Application.Common.Interfaces.IEngineerRepository>(), Mock.Of<Pulse.Application.Notifications.INotificationDispatcher>());
 
     private static PulseTask ActiveTask() =>
         PulseTask.Create("Task", 3, Guid.NewGuid(),

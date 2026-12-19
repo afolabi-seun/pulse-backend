@@ -89,7 +89,7 @@ public class TaskHandlerTests
         new(_tasks.Object, _engineers.Object, _audit.Object, _escalationEvents.Object, _epics.Object,
             _dependencies.Object, _settings.Object, _access.Object, _projects.Object, _sprints.Object,
             _checkIns.Object, _teams.Object, TestNotifications.Dispatcher(_notifications, _realtime, _emailQueue),
-            _roleAccess.Object);
+            _roleAccess.Object, Mock.Of<Pulse.Application.Common.Interfaces.IDirectiveRepository>(), Mock.Of<Pulse.Application.Common.Interfaces.IDepartmentRepository>());
 
     [Fact]
     public async Task UpdateTask_returns_NOT_FOUND_when_task_missing()

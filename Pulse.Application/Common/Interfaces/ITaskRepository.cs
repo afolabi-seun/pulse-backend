@@ -49,6 +49,7 @@ public record ProjectActivityEntry(
 
 public interface ITaskRepository
 {
+    Task<IReadOnlyList<PulseTask>> GetByDirectiveIdAsync(Guid directiveId, CancellationToken ct = default);
     Task<PulseTask?> GetByIdAsync(Guid id, CancellationToken ct = default);
     /// <summary>Also finds an archived task (to show it read-only, restore it, or archive it).</summary>
     Task<PulseTask?> GetByIdIncludingArchivedAsync(Guid id, CancellationToken ct = default);

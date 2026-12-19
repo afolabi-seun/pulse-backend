@@ -80,6 +80,7 @@ public static class NotificationCatalog
         new(NotificationKind.DirectiveNeedsClarification, "Directives", "Clarification requested", "The assignee of your directive asked a question"),
         new(NotificationKind.DirectiveClarificationAnswered, "Directives", "Clarification answered", "Your question on a directive was answered"),
         new(NotificationKind.DirectiveDone, "Directives", "Directive done", "A directive you assigned was marked done"),
+        new(NotificationKind.DirectiveAllLinkedTasksDone, "Directives", "All linked tasks done", "Every task linked to your directive is done"),
         new(NotificationKind.DirectiveCancelled, "Directives", "Directive cancelled", "A directive assigned to you was cancelled"),
 
         // Security

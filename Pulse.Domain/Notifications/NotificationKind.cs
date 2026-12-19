@@ -100,4 +100,8 @@ public static class NotificationKind
     public const string DirectiveDone = "directive_done";
     /// <summary>Sent to the assignee side when the assigner cancels. See CancelDirectiveCommand.</summary>
     public const string DirectiveCancelled = "directive_cancelled";
+    /// <summary>BD-08: sent to a directive's assignee side once every task linked to it is Done —
+    /// a prompt, not an automatic close (decision 4: the head confirms it's done). See
+    /// DirectiveProgressNotifier.</summary>
+    public const string DirectiveAllLinkedTasksDone = "directive_all_linked_tasks_done";
 }

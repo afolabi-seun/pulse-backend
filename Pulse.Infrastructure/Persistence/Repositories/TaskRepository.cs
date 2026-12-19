@@ -1072,4 +1072,7 @@ public class TaskRepository : ITaskRepository
 
     public async Task SaveChangesAsync(CancellationToken ct = default) =>
         await _db.SaveChangesAsync(ct);
+
+    public async Task<IReadOnlyList<PulseTask>> GetByDirectiveIdAsync(Guid directiveId, CancellationToken ct = default) =>
+        await _db.Tasks.Where(t => t.DirectiveId == directiveId).ToListAsync(ct);
 }

@@ -20,15 +20,17 @@ public class GetDirectiveHandler : IRequestHandler<GetDirectiveQuery, ServiceRes
     private readonly IDirectiveRepository _directives;
     private readonly IEngineerRepository _engineers;
     private readonly IDepartmentRepository _departments;
+    private readonly ITaskRepository _tasks;
     private readonly IRoleAccessResolver _roleAccess;
 
     public GetDirectiveHandler(
         IDirectiveRepository directives, IEngineerRepository engineers, IDepartmentRepository departments,
-        IRoleAccessResolver roleAccess)
+        ITaskRepository tasks, IRoleAccessResolver roleAccess)
     {
         _directives = directives;
         _engineers = engineers;
         _departments = departments;
+        _tasks = tasks;
         _roleAccess = roleAccess;
     }
 
@@ -55,7 +57,7 @@ public class GetDirectiveHandler : IRequestHandler<GetDirectiveQuery, ServiceRes
 
         var dto = await DirectiveNaming.ToDtoAsync(directive, _engineers, _departments, ct);
         var history = await DirectiveNaming.ToHistoryDtosAsync(directive.History, _engineers, ct);
-        IReadOnlyList<LinkedTaskSummaryDto> linkedTasks = [];
+        var linkedTasks = await DirectiveNaming.ToLinkedTaskDtosAsync(query.DirectiveId, _tasks, _engineers, ct);
         var progress = DirectiveProgressDto.From(linkedTasks);
         var actions = await BuildActionsAsync(directive, query.ActorId, ct);
         return ServiceResult<DirectiveDetailDto>.Ok(new DirectiveDetailDto(dto, history, progress, linkedTasks, actions));

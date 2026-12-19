@@ -1,3 +1,4 @@
+using Pulse.Application.Directives.Commands;
 using System.Security.Claims;
 using Asp.Versioning;
 using Pulse.Api.Attributes;
@@ -802,6 +803,30 @@ public class TasksController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> RecallSubtask(Guid id, Guid subtaskId) =>
         (await _mediator.Send(new RecallSubtaskCommand(id, subtaskId, GetActorId(), GetIp(), GetRole()))).ToActionResult();
+
+    public record LinkTaskToDirectiveRequest(Guid DirectiveId, string? Reason);
+
+    /// <summary>Links an existing task to a directive (BD-01/02). Authorization is data-driven —
+    /// see DirectivePolicy — not a fixed role list.</summary>
+    [HttpPost("{id:guid}/directive")]
+    [ProducesResponseType(typeof(ApiResponse<TaskDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> LinkToDirective(Guid id, [FromBody] LinkTaskToDirectiveRequest request) =>
+        (await _mediator.Send(new LinkTaskToDirectiveCommand(id, request.DirectiveId, request.Reason, GetActorId(), GetRole(), GetIp()))).ToActionResult();
+
+    /// <summary>Removes a task's directive link. Authorization is data-driven — see
+    /// DirectivePolicy — not a fixed role list.</summary>
+    [HttpDelete("{id:guid}/directive")]
+    [ProducesResponseType(typeof(ApiResponse<TaskDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UnlinkFromDirective(Guid id) =>
+        (await _mediator.Send(new UnlinkTaskFromDirectiveCommand(id, GetActorId(), GetRole(), GetIp()))).ToActionResult();
 
     private Guid GetActorId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private string GetRole() => User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
