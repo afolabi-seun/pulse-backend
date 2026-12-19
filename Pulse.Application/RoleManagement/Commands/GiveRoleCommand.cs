@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Users;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.RoleManagement;
 using MediatR;
 
 namespace Pulse.Application.RoleManagement.Commands;
@@ -17,7 +18,7 @@ public record GiveRoleCommand(
 /// <summary>
 /// RBAC port (RB-04/RB-05, Cadence's GiveRoleCommand): gives a person an additional role, alongside
 /// any they already hold — the union of every active role's grants is their access
-/// (IRoleAccessResolver), so giving never takes anything away. Optionally end-dated (RB-05); access
+/// (IRoleAccessResolver), so giving never takes anything away. A sensitive role (see SensitiveRoles) raises a request instead. Optionally end-dated (RB-05); access
 /// ends automatically on that date (every resolver query already filters on it), and
 /// RoleAssignmentExpiryReminderJob warns both the holder and the assigner 3 days before.
 ///
@@ -39,10 +40,18 @@ public class GiveRoleHandler : IRequestHandler<GiveRoleCommand, ServiceResult<Us
     private readonly IRoleAssignmentSync _roleAssignments;
     private readonly IRoleAccessResolver _roleAccess;
 
+    private readonly IRoleRepository _roles;
+    private readonly IRoleAssignmentRequestRepository _requests;
+    private readonly RoleAssignmentRequestNotifier _notifier;
+
     public GiveRoleHandler(
         IEngineerRepository engineers, IAuditLogRepository audit,
-        IRealtimeNotifier realtime, IRoleAssignmentSync roleAssignments, IRoleAccessResolver roleAccess)
+        IRealtimeNotifier realtime, IRoleAssignmentSync roleAssignments, IRoleAccessResolver roleAccess,
+        IRoleRepository roles, IRoleAssignmentRequestRepository requests, RoleAssignmentRequestNotifier notifier)
     {
+        _roles = roles;
+        _requests = requests;
+        _notifier = notifier;
         _engineers = engineers;
         _audit = audit;
         _realtime = realtime;
@@ -80,6 +89,31 @@ public class GiveRoleHandler : IRequestHandler<GiveRoleCommand, ServiceResult<Us
         var activeRoles = await _roleAccess.GetActiveRoleNamesAsync(engineer.Id, ct);
         if (activeRoles.Contains(cmd.Role))
             return ServiceResult<UserDto>.Ok(UserDto.From(engineer)); // already holds it — no-op
+
+        // A sensitive role waits for a second person. Removing a role never does.
+        if (await SensitiveRoles.IsSensitiveAsync(cmd.Role, _roles, ct))
+        {
+            var pending = await _requests.GetPendingAsync(engineer.Id, cmd.Role, ct);
+            if (pending is not null && pending.ExpiresAt <= DateTime.UtcNow)
+            {
+                // Lapsed but not yet swept by the daily job: close it so it can be asked again.
+                pending.Expire(DateTime.UtcNow);
+                await _requests.SaveChangesAsync(ct);
+                pending = null;
+            }
+
+            if (pending is null)
+            {
+                var request = RoleAssignmentRequest.Create(engineer.Id, cmd.Role, cmd.EndDate, cmd.ActorId);
+                await _requests.AddAsync(request, ct);
+                await _requests.SaveChangesAsync(ct);
+                await _audit.LogAsync("USER_ROLE_REQUESTED", cmd.ActorId, cmd.IpAddress,
+                    $"Requested role {cmd.Role} for user {engineer.Id} (request '{request.Id}')", ct);
+                await _notifier.RequestedAsync(request, ct);
+            }
+
+            return ServiceResult<UserDto>.Ok(UserDto.From(engineer) with { RoleAwaitingApproval = cmd.Role });
+        }
 
         await _roleAssignments.EnsureAssignedAsync(engineer.Id, engineer.OrganizationId, cmd.Role, cmd.ActorId, cmd.EndDate, ct);
 

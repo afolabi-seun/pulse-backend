@@ -87,6 +87,10 @@ public static class NotificationCatalog
 
         // Security
         new(NotificationKind.RoleAssignmentExpiringSoon, "Security", "Role ending soon", "A role you hold, or one you gave someone, ends in three days"),
+        new(NotificationKind.RoleAssignmentRequested, "Security", "Role to approve", "Someone asked to give a sensitive role and it needs your approval"),
+        new(NotificationKind.RoleAssignmentApproved, "Security", "Role request approved", "A role you asked to give was approved"),
+        new(NotificationKind.RoleAssignmentRejected, "Security", "Role request rejected", "A role you asked to give was rejected"),
+        new(NotificationKind.RoleAssignmentExpired, "Security", "Role request expired", "A role you asked to give was not decided in time"),
         new(NotificationKind.PasswordReset, "Security", "Password reset", "A link to reset your password", Mandatory: true),
         new(NotificationKind.AccountLocked, "Security", "Account locked", "Your account was locked after failed sign-ins", Mandatory: true),
     ];

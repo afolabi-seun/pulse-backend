@@ -68,6 +68,7 @@ public partial class PulseDbContext : DbContext
     public DbSet<Directive> Directives => Set<Directive>();
     public DbSet<DirectiveHistory> DirectiveHistory => Set<DirectiveHistory>();
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
+    public DbSet<RoleAssignmentRequest> RoleAssignmentRequests => Set<RoleAssignmentRequest>();
     public DbSet<Sprint> Sprints => Set<Sprint>();
     public DbSet<TaskDependency> TaskDependencies => Set<TaskDependency>();
     public DbSet<Subtask> Subtasks => Set<Subtask>();

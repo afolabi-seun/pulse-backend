@@ -66,6 +66,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IRoleAssignmentSync, RoleAssignmentSync>();
+        services.AddScoped<IRoleAssignmentRequestRepository, RoleAssignmentRequestRepository>();
         services.AddScoped<IRoleAccessResolver, RoleAccessResolver>();
         services.AddScoped<ISlackInstallationRepository, SlackInstallationRepository>();
         services.AddScoped<IGoogleChatLinkCodeRepository, GoogleChatLinkCodeRepository>();
@@ -233,6 +234,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<Pulse.Application.Directives.DirectiveReminderJob>();
         services.AddScoped<PausedTaskReminderJob>();
         services.AddScoped<Pulse.Application.RoleManagement.RoleAssignmentExpiryReminderJob>();
+        services.AddScoped<Pulse.Application.RoleManagement.RoleAssignmentRequestNotifier>();
+        services.AddScoped<Pulse.Application.RoleManagement.RoleAssignmentRequestExpiryJob>();
         // Thresholds are per organization: a singleton cache, resolved per request for the caller's org.
         services.AddSingleton<OrganizationThresholdsCache>();
         services.AddScoped<OrganizationThresholdsProvider>();
