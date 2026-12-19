@@ -513,6 +513,148 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                     b.ToTable("departments", (string)null);
                 });
 
+            modelBuilder.Entity("Pulse.Domain.Directives.Directive", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssignedByEngineerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_by_engineer_id");
+
+                    b.Property<Guid?>("AssignedToDepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_to_department_id");
+
+                    b.Property<Guid?>("AssignedToEngineerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_to_engineer_id");
+
+                    b.Property<string>("ClarificationNote")
+                        .HasColumnType("text")
+                        .HasColumnName("clarification_note");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DepartmentAssignmentBatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_assignment_batch_id");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<DateTime?>("DoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("done_at");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<DateTime?>("DueDateReminderSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_date_reminder_sent_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTime?>("OverdueNotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("overdue_notified_at");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("priority");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("SuccessCriteria")
+                        .HasColumnType("text")
+                        .HasColumnName("success_criteria");
+
+                    b.Property<DateTime?>("ThreeDayReminderSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("three_day_reminder_sent_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedByEngineerId")
+                        .HasDatabaseName("ix_directives_assigned_by_engineer_id");
+
+                    b.HasIndex("AssignedToDepartmentId")
+                        .HasDatabaseName("ix_directives_assigned_to_department_id");
+
+                    b.HasIndex("AssignedToEngineerId")
+                        .HasDatabaseName("ix_directives_assigned_to_engineer_id");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_directives_organization_id");
+
+                    b.HasIndex("AssignedToDepartmentId", "Status")
+                        .HasDatabaseName("ix_directives_department_id_status");
+
+                    b.ToTable("directives", (string)null);
+                });
+
+            modelBuilder.Entity("Pulse.Domain.Directives.DirectiveHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ts");
+
+                    b.Property<Guid>("DirectiveId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("directive_id");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("field");
+
+                    b.Property<string>("NewValue")
+                        .HasColumnType("text")
+                        .HasColumnName("to_value");
+
+                    b.Property<string>("OldValue")
+                        .HasColumnType("text")
+                        .HasColumnName("from_value");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DirectiveId")
+                        .HasDatabaseName("ix_directive_history_directive_id");
+
+                    b.ToTable("directive_history", (string)null);
+                });
+
             modelBuilder.Entity("Pulse.Domain.Email.FailedEmail", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2510,6 +2652,15 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_departments_organizations_organization_id");
                 });
 
+            modelBuilder.Entity("Pulse.Domain.Directives.DirectiveHistory", b =>
+                {
+                    b.HasOne("Pulse.Domain.Directives.Directive", null)
+                        .WithMany("History")
+                        .HasForeignKey("DirectiveId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Pulse.Domain.Email.FailedEmail", b =>
                 {
                     b.HasOne("Pulse.Domain.Organizations.Organization", null)
@@ -2635,6 +2786,11 @@ namespace Pulse.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_threshold_settings_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("Pulse.Domain.Directives.Directive", b =>
+                {
+                    b.Navigation("History");
                 });
 
             modelBuilder.Entity("Pulse.Domain.RoleManagement.Role", b =>

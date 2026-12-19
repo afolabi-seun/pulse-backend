@@ -91,6 +91,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDepartmentThresholdRepository, DepartmentThresholdRepository>();
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+        services.AddScoped<IDirectiveRepository, DirectiveRepository>();
         services.AddScoped<ISprintRepository, SprintRepository>();
         services.AddScoped<IEpicRepository, EpicRepository>();
         services.AddScoped<ITaskDependencyRepository, TaskDependencyRepository>();

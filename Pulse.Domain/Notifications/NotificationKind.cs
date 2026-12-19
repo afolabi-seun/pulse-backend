@@ -83,4 +83,21 @@ public static class NotificationKind
     /// <summary>RB-05: sent to both the role holder and whoever assigned it, 3 days before an
     /// end-dated RoleAssignment expires. See RoleAssignmentExpiryReminderJob.</summary>
     public const string RoleAssignmentExpiringSoon = "role_assignment_expiring_soon";
+    /// <summary>Sent to a directive's assignee (a peer) or the target department's head when it's
+    /// first assigned, or reassigned to a new one. NT-01. See CreateDirectiveCommand,
+    /// AssignDirectiveToDepartmentsCommand and ReassignDirectiveCommand's siblings.</summary>
+    public const string DirectiveAssigned = "directive_assigned";
+    /// <summary>Sent to the assigner when the assignee accepts. NT-02. See AcceptDirectiveCommand.</summary>
+    public const string DirectiveAccepted = "directive_accepted";
+    /// <summary>Sent to the assigner when the assignee asks for clarification. NT-02. See
+    /// RequestDirectiveClarificationCommand.</summary>
+    public const string DirectiveNeedsClarification = "directive_needs_clarification";
+    /// <summary>Sent to the assignee side once the assigner answers a clarification request. See
+    /// AnswerDirectiveClarificationCommand.</summary>
+    public const string DirectiveClarificationAnswered = "directive_clarification_answered";
+    /// <summary>Sent to the assigner when the assignee marks a directive done. NT-02. See
+    /// MarkDirectiveDoneCommand.</summary>
+    public const string DirectiveDone = "directive_done";
+    /// <summary>Sent to the assignee side when the assigner cancels. See CancelDirectiveCommand.</summary>
+    public const string DirectiveCancelled = "directive_cancelled";
 }

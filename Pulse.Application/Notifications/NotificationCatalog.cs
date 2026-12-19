@@ -74,6 +74,14 @@ public static class NotificationCatalog
         new(NotificationKind.WeeklyReportReady, "Leadership", "Report ready", "The weekly leadership report is ready"),
         new(NotificationKind.AlertRuleTriggered, "Leadership", "Alert triggered", "One of your alert rules fired"),
 
+        // Directives
+        new(NotificationKind.DirectiveAssigned, "Directives", "Directive assigned", "A directive was assigned to you or your department"),
+        new(NotificationKind.DirectiveAccepted, "Directives", "Directive accepted", "A directive you assigned was accepted"),
+        new(NotificationKind.DirectiveNeedsClarification, "Directives", "Clarification requested", "The assignee of your directive asked a question"),
+        new(NotificationKind.DirectiveClarificationAnswered, "Directives", "Clarification answered", "Your question on a directive was answered"),
+        new(NotificationKind.DirectiveDone, "Directives", "Directive done", "A directive you assigned was marked done"),
+        new(NotificationKind.DirectiveCancelled, "Directives", "Directive cancelled", "A directive assigned to you was cancelled"),
+
         // Security
         new(NotificationKind.RoleAssignmentExpiringSoon, "Security", "Role ending soon", "A role you hold, or one you gave someone, ends in three days"),
         new(NotificationKind.PasswordReset, "Security", "Password reset", "A link to reset your password", Mandatory: true),

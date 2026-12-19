@@ -2,6 +2,7 @@ using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Departments.Commands;
 using Pulse.Application.Departments.Queries;
 using Pulse.Domain.Departments;
+using Pulse.Domain.Directives;
 using Pulse.Domain.Engineers;
 using FluentAssertions;
 using Moq;
@@ -15,9 +16,14 @@ public class DepartmentHandlerTests
     private readonly Mock<IDepartmentRepository> _departments = new();
     private readonly Mock<IEngineerRepository> _engineers = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
+    private readonly Mock<IDirectiveRepository> _directives = new();
     private readonly Mock<ICurrentUserService> _currentUser = new();
 
-    public DepartmentHandlerTests() => _currentUser.Setup(c => c.OrganizationId).Returns(OrgId);
+    public DepartmentHandlerTests()
+    {
+        _currentUser.Setup(c => c.OrganizationId).Returns(OrgId);
+        _directives.Setup(d => d.ListOpenForDepartmentAsync(It.IsAny<Guid>(), default)).ReturnsAsync(Array.Empty<Directive>());
+    }
 
     private static Engineer NewHead(string role) =>
         Engineer.Create("Head", "head@test.io", "hash", role, 20, 14);
@@ -83,7 +89,7 @@ public class DepartmentHandlerTests
     // ── UpdateDepartmentHandler ───────────────────────────────────────────
 
     private UpdateDepartmentHandler CreateUpdateHandler() =>
-        new(_departments.Object, _engineers.Object, _audit.Object);
+        new(_departments.Object, _engineers.Object, _directives.Object, _audit.Object);
 
     [Fact]
     public async Task Update_returns_NOT_FOUND_for_an_unknown_department()

@@ -18,12 +18,14 @@ public class UpdateDepartmentHandler : IRequestHandler<UpdateDepartmentCommand, 
 {
     private readonly IDepartmentRepository _departments;
     private readonly IEngineerRepository _engineers;
+    private readonly IDirectiveRepository _directives;
     private readonly IAuditLogRepository _audit;
 
-    public UpdateDepartmentHandler(IDepartmentRepository departments, IEngineerRepository engineers, IAuditLogRepository audit)
+    public UpdateDepartmentHandler(IDepartmentRepository departments, IEngineerRepository engineers, IDirectiveRepository directives, IAuditLogRepository audit)
     {
         _departments = departments;
         _engineers = engineers;
+        _directives = directives;
         _audit = audit;
     }
 
@@ -47,6 +49,12 @@ public class UpdateDepartmentHandler : IRequestHandler<UpdateDepartmentCommand, 
             && await TeamHead.ValidateAsync(headId, _engineers, ct) is { } problem)
             return ServiceResult<DepartmentDto>.Fail(problem.Code, problem.Message);
 
+        // DP-01: a department with open directives stays active. Checked before anything is changed.
+        if (cmd.Deactivate == true && department.IsActive
+            && (await _directives.ListOpenForDepartmentAsync(department.Id, ct)).Count is > 0 and var open)
+            return ServiceResult<DepartmentDto>.Fail("BUSINESS_RULE_VIOLATION",
+                $"Cannot deactivate '{department.Name}': it has {open} open directive(s).");
+
         if (cmd.Name is not null)
             department.Update(cmd.Name);
 
@@ -55,9 +63,6 @@ public class UpdateDepartmentHandler : IRequestHandler<UpdateDepartmentCommand, 
         else if (cmd.HeadId.HasValue)
             department.SetHead(cmd.HeadId);
 
-        // Cadence's own DP-01 blocks deactivation while a department has open directives -
-        // deliberately not ported here: Pulse has no Directives feature yet (that's Phase 4), so
-        // there is nothing to check against. Revisit this once Directives v2 is ported.
         string? auditAction = null;
         if (cmd.Deactivate == true && department.IsActive)
         {

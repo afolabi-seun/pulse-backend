@@ -1,3 +1,4 @@
+using Pulse.Domain.Directives;
 using Pulse.Domain.Alerts;
 using Pulse.Domain.Automations;
 using Pulse.Domain.CheckIns;
@@ -120,6 +121,8 @@ public partial class PulseDbContext
         b.Entity<SlackInstallation>().HasQueryFilter(s => CurrentOrganizationId == null || s.OrganizationId == CurrentOrganizationId);
         b.Entity<Role>().HasQueryFilter(r => CurrentOrganizationId == null || r.OrganizationId == CurrentOrganizationId);
         b.Entity<Department>().HasQueryFilter(d => CurrentOrganizationId == null || d.OrganizationId == CurrentOrganizationId);
+        b.Entity<Directive>().HasQueryFilter(d => CurrentOrganizationId == null || d.OrganizationId == CurrentOrganizationId);
+        b.Entity<DirectiveHistory>().HasQueryFilter(h => CurrentOrganizationId == null || Directives.Any(d => d.Id == h.DirectiveId));
 
         // ── Through an engineer ─────────────────────────────────────────────────
         b.Entity<RefreshToken>().HasQueryFilter(r => CurrentOrganizationId == null || Engineers.Any(e => e.Id == r.EngineerID));
