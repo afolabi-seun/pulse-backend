@@ -25,16 +25,11 @@ public record GiveRoleCommand(
 /// Replaces the old "set the one role via UpdateUserCommand" path entirely - reuses the same
 /// department-scoping (UserManagementScope) and RB-09 self-change block that path used.
 ///
-/// Deliberately does NOT port Cadence's richer CallerActiveRoles/CheckTargetAsync/RB-10
-/// minimum-holders machinery: Pulse's UserManagementScope is role-eligibility only (no target
-/// team/department membership check - see its own doc comment), and nobody in Pulse holds
-/// roles.manage through a dedicated admin screen yet (that's Phase 5), so there is no
-/// "accidentally lock everyone out of Roles" risk this guards against today. Revisit if/when
-/// Phase 5 ships.
 /// </summary>
 public class GiveRoleHandler : IRequestHandler<GiveRoleCommand, ServiceResult<UserDto>>
 {
     private readonly IEngineerRepository _engineers;
+    private readonly ITeamRepository _teams;
     private readonly IAuditLogRepository _audit;
     private readonly IRealtimeNotifier _realtime;
     private readonly IRoleAssignmentSync _roleAssignments;
@@ -45,7 +40,7 @@ public class GiveRoleHandler : IRequestHandler<GiveRoleCommand, ServiceResult<Us
     private readonly RoleAssignmentRequestNotifier _notifier;
 
     public GiveRoleHandler(
-        IEngineerRepository engineers, IAuditLogRepository audit,
+        IEngineerRepository engineers, ITeamRepository teams, IAuditLogRepository audit,
         IRealtimeNotifier realtime, IRoleAssignmentSync roleAssignments, IRoleAccessResolver roleAccess,
         IRoleRepository roles, IRoleAssignmentRequestRepository requests, RoleAssignmentRequestNotifier notifier)
     {
@@ -53,6 +48,7 @@ public class GiveRoleHandler : IRequestHandler<GiveRoleCommand, ServiceResult<Us
         _requests = requests;
         _notifier = notifier;
         _engineers = engineers;
+        _teams = teams;
         _audit = audit;
         _realtime = realtime;
         _roleAssignments = roleAssignments;
@@ -75,12 +71,16 @@ public class GiveRoleHandler : IRequestHandler<GiveRoleCommand, ServiceResult<Us
         if (cmd.EndDate is DateOnly end && end < DateOnly.FromDateTime(DateTime.UtcNow))
             return ServiceResult<UserDto>.Fail("VALIDATION_ERROR", "End date cannot be in the past.");
 
-        var (isOrgWide, scopeProblem) = await UserManagementScope.ResolveAsync(cmd.ActorId, _roleAccess, ct, "roles.assign");
+        var (scope, scopeProblem) = await UserManagementScope.ResolveDepartmentAsync(
+            cmd.ActorId, cmd.ActorRole, _engineers, _teams, _roleAccess, ct, "roles.assign");
         if (scopeProblem is not null)
             return ServiceResult<UserDto>.Fail(scopeProblem.Code, scopeProblem.Message);
 
-        if (isOrgWide != true)
+        if (!scope!.IsUnrestricted)
         {
+            if (await UserManagementScope.CheckTargetAsync(scope, engineer, _teams, ct) is { } targetProblem)
+                return ServiceResult<UserDto>.Fail(targetProblem.Code, targetProblem.Message);
+
             var creatableRoles = Roles.CreatableByDeptHead(cmd.ActorRole);
             if (!creatableRoles.Contains(cmd.Role))
                 return ServiceResult<UserDto>.Fail("FORBIDDEN", "You can only assign roles in your department.");

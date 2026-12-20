@@ -4,7 +4,7 @@ using MediatR;
 
 namespace Pulse.Application.Users.Commands;
 
-public record DeleteUserCommand(Guid UserId, Guid ActorId, string? IpAddress) : IRequest<ServiceResult<bool>>;
+public record DeleteUserCommand(Guid UserId, Guid ActorId, string ActorRole, string? IpAddress) : IRequest<ServiceResult<bool>>;
 
 /// <summary>
 /// Soft-deletes a user by deactivating their account. All historical data is preserved.
@@ -14,9 +14,13 @@ public class DeleteUserHandler : IRequestHandler<DeleteUserCommand, ServiceResul
 {
     private readonly IEngineerRepository _engineers;
     private readonly IAuditLogRepository _audit;
+    private readonly ITeamRepository _teams;
+    private readonly IRoleAccessResolver _roleAccess;
 
-    public DeleteUserHandler(IEngineerRepository engineers, IAuditLogRepository audit)
+    public DeleteUserHandler(IEngineerRepository engineers, IAuditLogRepository audit, ITeamRepository teams, IRoleAccessResolver roleAccess)
     {
+        _teams = teams;
+        _roleAccess = roleAccess;
         _engineers = engineers;
         _audit = audit;
     }
@@ -29,6 +33,13 @@ public class DeleteUserHandler : IRequestHandler<DeleteUserCommand, ServiceResul
         var engineer = await _engineers.GetByIdAsync(cmd.UserId, ct);
         if (engineer is null)
             return ServiceResult<bool>.Fail("NOT_FOUND", $"User '{cmd.UserId}' not found.");
+
+        var (scope, scopeProblem) = await UserManagementScope.ResolveDepartmentAsync(
+            cmd.ActorId, cmd.ActorRole, _engineers, _teams, _roleAccess, ct);
+        if (scopeProblem is not null)
+            return ServiceResult<bool>.Fail(scopeProblem.Code, scopeProblem.Message);
+        if (await UserManagementScope.CheckTargetAsync(scope!, engineer, _teams, ct) is { } targetProblem)
+            return ServiceResult<bool>.Fail(targetProblem.Code, targetProblem.Message);
 
         if (!engineer.IsActive)
             return ServiceResult<bool>.Ok(true); // idempotent

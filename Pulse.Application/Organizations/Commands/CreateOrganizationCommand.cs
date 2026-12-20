@@ -5,6 +5,7 @@ using Pulse.Application.Users;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Organizations;
 using Pulse.Domain.RoleManagement;
+using Pulse.Domain.Teams;
 using MediatR;
 
 namespace Pulse.Application.Organizations.Commands;
@@ -16,7 +17,7 @@ public record CreateOrganizationCommand(
 /// <summary>
 /// Creates an organization and invites its first Head (multi-tenancy Phase 2a). Operator-only — reached
 /// through OperatorController, never by an org's own users. The Head gets the same activation-link invite
-/// as any created user, and from there invites everyone else in their org through the normal users flow:
+/// as any created user, is placed in a starter team, and from there invites everyone else in their org through the normal users flow:
 /// rows they create land in their org automatically (PulseDbContext stamps the caller's org).
 ///
 /// Runs with no caller organization, so lookups here see every org: the slug and email checks are global,
@@ -26,9 +27,11 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
 {
     private const int DefaultBaselinePoints = 20;
     private const int DefaultBaselineCycleDays = 14;
+    private const string StarterTeamName = "Engineering";
 
     private readonly IOrganizationRepository _organizations;
     private readonly IEngineerRepository _engineers;
+    private readonly ITeamRepository _teams;
     private readonly IRoleRepository _roles;
     private readonly IRoleAssignmentSync _roleAssignments;
     private readonly IPasswordHasher _hasher;
@@ -39,8 +42,9 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
 
     public CreateOrganizationHandler(IOrganizationRepository organizations, IEngineerRepository engineers, IRoleRepository roles,
         IRoleAssignmentSync roleAssignments, IPasswordHasher hasher, IJwtService jwt, IAppSettings settings,
-        IEmailQueue emailQueue, IAuditLogRepository audit)
+        IEmailQueue emailQueue, IAuditLogRepository audit, ITeamRepository teams)
     {
+        _teams = teams;
         _organizations = organizations;
         _engineers = engineers;
         _roles = roles;
@@ -74,6 +78,15 @@ public class CreateOrganizationHandler : IRequestHandler<CreateOrganizationComma
 
         var admin = Engineer.Create(cmd.AdminName.Trim(), adminEmail, ActivationInvite.UnusablePasswordHash(_hasher),
             Roles.HeadOfRnD, DefaultBaselinePoints, DefaultBaselineCycleDays, organization.Id);
+
+        // A department head can only manage people inside their own department, so the first Head starts in a
+        // team. Without one they could not invite anybody.
+        var team = Team.Create(StarterTeamName, department: StarterTeamName, organizationId: organization.Id);
+        team.SetHead(admin.Id);
+        admin.SetTeam(team.Name);
+        admin.AssignToTeam(team.Id);
+        await _teams.AddAsync(team, ct);
+
         var rawToken = ActivationInvite.IssueToken(admin, _jwt, _settings);
         await _engineers.AddAsync(admin, ct);
 

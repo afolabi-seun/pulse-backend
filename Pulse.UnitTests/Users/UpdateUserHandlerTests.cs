@@ -18,7 +18,15 @@ public class UpdateUserHandlerTests
     private UpdateUserHandler CreateHandler() => new(_engineers.Object, _teams.Object, _audit.Object,
         new Mock<IRoleRepository>().Object, Assignments(), new Mock<IRoleAssignmentRequestRepository>().Object,
         new Pulse.Application.RoleManagement.RoleAssignmentRequestNotifier(
-            _engineers.Object, new Mock<IRoleRepository>().Object, new Mock<INotificationDispatcher>().Object, new Mock<IAppSettings>().Object));
+            _engineers.Object, new Mock<IRoleRepository>().Object, new Mock<INotificationDispatcher>().Object, new Mock<IAppSettings>().Object), OrganisationWide());
+
+    private static IRoleAccessResolver OrganisationWide()
+    {
+        var access = new Mock<IRoleAccessResolver>();
+        access.Setup(a => a.ResolveAsync(It.IsAny<Guid>(), default)).ReturnsAsync(
+            new Dictionary<string, Pulse.Domain.Permissions.Scope> { ["users.manage"] = Pulse.Domain.Permissions.Scope.Organisation });
+        return access.Object;
+    }
 
     private static IRoleAssignmentSync Assignments()
     {
@@ -41,7 +49,7 @@ public class UpdateUserHandlerTests
         var actorId = Guid.NewGuid();
 
         var result = await CreateHandler().Handle(
-            new UpdateUserCommand(engineer.Id, false, null, null, null, null, actorId, null), default);
+            new UpdateUserCommand(engineer.Id, false, null, null, null, null, actorId, Roles.HeadOfPmo, null), default);
 
         result.IsSuccess.Should().BeTrue();
         engineer.IsActive.Should().BeFalse();
@@ -57,7 +65,7 @@ public class UpdateUserHandlerTests
         var actorId = Guid.NewGuid();
 
         var result = await CreateHandler().Handle(
-            new UpdateUserCommand(engineer.Id, true, null, null, null, null, actorId, null), default);
+            new UpdateUserCommand(engineer.Id, true, null, null, null, null, actorId, Roles.HeadOfPmo, null), default);
 
         result.IsSuccess.Should().BeTrue();
         engineer.IsActive.Should().BeTrue();
@@ -71,7 +79,7 @@ public class UpdateUserHandlerTests
         var actorId = Guid.NewGuid();
 
         var result = await CreateHandler().Handle(
-            new UpdateUserCommand(engineer.Id, null, null, null, true, null, actorId, null), default);
+            new UpdateUserCommand(engineer.Id, null, null, null, true, null, actorId, Roles.HeadOfPmo, null), default);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("BUSINESS_RULE_VIOLATION");
@@ -84,7 +92,7 @@ public class UpdateUserHandlerTests
         _engineers.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), default)).ReturnsAsync((Engineer?)null);
 
         var result = await CreateHandler().Handle(
-            new UpdateUserCommand(Guid.NewGuid(), true, null, null, null, null, Guid.NewGuid(), null), default);
+            new UpdateUserCommand(Guid.NewGuid(), true, null, null, null, null, Guid.NewGuid(), Roles.HeadOfPmo, null), default);
 
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("NOT_FOUND");

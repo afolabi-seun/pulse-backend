@@ -79,8 +79,11 @@ public class GiveRemoveRoleTests : IntegrationTestBase, IClassFixture<PulseWebAp
     [Fact]
     public async Task A_department_scoped_head_cannot_give_a_role_outside_their_allowed_set()
     {
-        var head = await SeedEngineerAsync("rb04_scope_head@pulse.io", Roles.HeadOfRnD);
+        var team = await SeedTeamAsync("RB04 Scope Team", department: "RB04 Scope Dept");
+        var head = await SeedEngineerAsync("rb04_scope_head@pulse.io", Roles.HeadOfFunctional);
         var target = await SeedEngineerAsync("rb04_scope_target@pulse.io", Roles.Engineer);
+        await AssignEngineerToTeamAsync(head.Id, team.Id);
+        await AssignEngineerToTeamAsync(target.Id, team.Id);
         var client = await AuthenticatedClientAsync("rb04_scope_head@pulse.io");
 
         var response = await client.PostAsJsonAsync($"/api/v1/users/{target.Id}/roles", new { role = Roles.HeadOfPmo });
