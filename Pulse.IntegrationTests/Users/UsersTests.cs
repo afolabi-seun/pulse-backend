@@ -1,3 +1,4 @@
+using Pulse.Domain.Teams;
 using System.Net;
 using System.Net.Http.Json;
 using Pulse.Application.Common;
@@ -43,9 +44,9 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     {
         // User management is [PmOrAbove], which now includes product_manager; per
         // Roles.CreatableByDeptHead(ProductManager), they can create engineer/team_lead users.
-        await SeedEngineerAsync("users_pdm_create@pulse.io", Roles.ProductManager);
+        await SeedEngineerInTeamAsync("users_pdm_create@pulse.io", Roles.ProductManager, await SeedTeamAsync("Own Team 0", department: "Own Dept 0"));
         var client = await AuthenticatedClientAsync("users_pdm_create@pulse.io");
-        var team = await SeedTeamAsync("Users PM Create Team");
+        var team = await SeedTeamAsync("Users PM Create Team", department: "Own Dept 0");
 
         var response = await client.PostAsJsonAsync("/api/v1/users",
             NewUserPayload("pdm_created_engineer@pulse.io", team.Id));
@@ -202,9 +203,9 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     [Fact]
     public async Task Head_creates_user_returns_201()
     {
-        await SeedEngineerAsync("users_head_create@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_head_create@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 1", department: "Own Dept 1"));
         var client = await AuthenticatedClientAsync("users_head_create@pulse.io");
-        var team = await SeedTeamAsync("Users Create Team");
+        var team = await SeedTeamAsync("Users Create Team", department: "Own Dept 1");
 
         var response = await client.PostAsJsonAsync("/api/v1/users",
             NewUserPayload("users_new1@pulse.io", team.Id));
@@ -218,9 +219,9 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     [Fact]
     public async Task CreateUser_returns_409_for_duplicate_email()
     {
-        await SeedEngineerAsync("users_head_dup@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_head_dup@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 2", department: "Own Dept 2"));
         var client = await AuthenticatedClientAsync("users_head_dup@pulse.io");
-        var team = await SeedTeamAsync("Users Dup Team");
+        var team = await SeedTeamAsync("Users Dup Team", department: "Own Dept 2");
 
         // First create succeeds
         await client.PostAsJsonAsync("/api/v1/users", NewUserPayload("users_dup_target@pulse.io", team.Id));
@@ -275,9 +276,9 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     [Fact]
     public async Task CreateUser_succeeds_when_QA_is_checked_with_a_discipline()
     {
-        await SeedEngineerAsync("users_qa_disc@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_qa_disc@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 3", department: "Own Dept 3"));
         var client = await AuthenticatedClientAsync("users_qa_disc@pulse.io");
-        var team = await SeedTeamAsync("Users QA Discipline Team");
+        var team = await SeedTeamAsync("Users QA Discipline Team", department: "Own Dept 3");
 
         var response = await client.PostAsJsonAsync("/api/v1/users", new
         {
@@ -301,7 +302,7 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     public async Task UpdateUser_returns_422_when_checking_QA_on_a_user_with_no_discipline()
     {
         var target = await SeedEngineerAsync("users_qa_update_nodisc@pulse.io", Roles.Engineer);
-        await SeedEngineerAsync("users_qa_update_head@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_qa_update_head@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 4", department: "Own Dept 4"));
         var client = await AuthenticatedClientAsync("users_qa_update_head@pulse.io");
 
         var response = await client.PatchAsJsonAsync($"/api/v1/users/{target.Id}", new { isQa = true });
@@ -313,7 +314,7 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     public async Task UpdateUser_succeeds_when_checking_QA_and_setting_a_discipline_together()
     {
         var target = await SeedEngineerAsync("users_qa_update_disc@pulse.io", Roles.Engineer);
-        await SeedEngineerAsync("users_qa_update_disc_head@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_qa_update_disc_head@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 5", department: "Own Dept 5"));
         var client = await AuthenticatedClientAsync("users_qa_update_disc_head@pulse.io");
 
         var response = await client.PatchAsJsonAsync($"/api/v1/users/{target.Id}",
@@ -328,7 +329,7 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     public async Task UpdateUser_succeeds_checking_QA_when_a_discipline_was_already_set()
     {
         var target = await SeedEngineerAsync("users_qa_update_predisc@pulse.io", Roles.Engineer);
-        await SeedEngineerAsync("users_qa_update_predisc_head@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_qa_update_predisc_head@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 6", department: "Own Dept 6"));
         var headClient = await AuthenticatedClientAsync("users_qa_update_predisc_head@pulse.io");
         await headClient.PatchAsJsonAsync($"/api/v1/users/{target.Id}", new { discipline = "Frontend" });
 
@@ -375,9 +376,9 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     [Fact]
     public async Task Head_can_deactivate_user()
     {
-        await SeedEngineerAsync("users_head_deact@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_head_deact@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 7", department: "Own Dept 7"));
         var client = await AuthenticatedClientAsync("users_head_deact@pulse.io");
-        var team = await SeedTeamAsync("Users Deactivate Team");
+        var team = await SeedTeamAsync("Users Deactivate Team", department: "Own Dept 7");
 
         var created = (await (await client.PostAsJsonAsync("/api/v1/users",
             NewUserPayload("users_deact_target@pulse.io", team.Id)))
@@ -399,7 +400,7 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
             await Client.PostAsJsonAsync("/api/v1/auth/login",
                 new { email = "users_locked@pulse.io", password = "wrong" });
 
-        await SeedEngineerAsync("users_unlock_head@pulse.io", Roles.HeadOfRnD);
+        await SeedEngineerInTeamAsync("users_unlock_head@pulse.io", Roles.HeadOfRnD, await SeedTeamAsync("Own Team 8", department: "Own Dept 8"));
         var headClient = await AuthenticatedClientAsync("users_unlock_head@pulse.io");
 
         var unlockResp = await headClient.PatchAsJsonAsync($"/api/v1/users/{locked.Id}",
@@ -434,5 +435,66 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
 
         var deleteResp = await client.DeleteAsync($"/api/v1/users/{target.Id}");
         deleteResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    // ── Assignable roles ────────────────────────────────────────────────────────
+
+    private async Task<Engineer> SeedEngineerInTeamAsync(string email, string role, Team team)
+    {
+        var engineer = await SeedEngineerAsync(email, role);
+        await AssignEngineerToTeamAsync(engineer.Id, team.Id);
+        return engineer;
+    }
+
+    private async Task<List<string>> AssignableRolesAsync(HttpClient client, Guid targetId)
+    {
+        var response = await client.GetAsync($"/api/v1/users/{targetId}/assignable-roles");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<ApiResponse<List<string>>>(JsonOpts))!.Data!;
+    }
+
+    [Fact]
+    public async Task A_department_head_is_offered_only_their_departments_roles_without_their_own()
+    {
+        var team = await SeedTeamAsync("Assignable Team", department: "Assignable Dept");
+        await SeedEngineerInTeamAsync("assignable_head@pulse.io", Roles.HeadOfRnD, team);
+        var target = await SeedEngineerInTeamAsync("assignable_target@pulse.io", Roles.Engineer, team);
+        var client = await AuthenticatedClientAsync("assignable_head@pulse.io");
+
+        // Engineer is already held, so only Team Lead is left.
+        (await AssignableRolesAsync(client, target.Id)).Should().BeEquivalentTo([Roles.TeamLead]);
+    }
+
+    [Fact]
+    public async Task An_organisation_wide_assigner_is_offered_every_role_not_already_held_but_none_for_themselves()
+    {
+        var pmo = await SeedEngineerAsync("assignable_pmo@pulse.io", Roles.HeadOfPmo);
+        var executive = await SeedEngineerAsync("assignable_exec@pulse.io", Roles.Executive);
+        var client = await AuthenticatedClientAsync(pmo.Email);
+
+        (await AssignableRolesAsync(client, executive.Id)).Should().BeEquivalentTo(Roles.All.Except([Roles.Executive]));
+        (await AssignableRolesAsync(client, pmo.Id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_department_head_cannot_act_on_someone_in_another_department()
+    {
+        var team = await SeedTeamAsync("Reach Own Team", department: "Reach Own Dept");
+        var otherTeam = await SeedTeamAsync("Reach Other Team", department: "Reach Other Dept");
+        await SeedEngineerInTeamAsync("reach_head@pulse.io", Roles.HeadOfRnD, team);
+        var outsider = await SeedEngineerInTeamAsync("reach_outsider@pulse.io", Roles.Engineer, otherTeam);
+        var mine = await SeedEngineerInTeamAsync("reach_mine@pulse.io", Roles.Engineer, team);
+        var client = await AuthenticatedClientAsync("reach_head@pulse.io");
+
+        (await AssignableRolesAsync(client, outsider.Id)).Should().BeEmpty();
+        (await client.PostAsJsonAsync($"/api/v1/users/{outsider.Id}/roles", new { role = Roles.TeamLead }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.PatchAsJsonAsync($"/api/v1/users/{outsider.Id}", new { isActive = false }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.PatchAsJsonAsync($"/api/v1/users/{mine.Id}", new { teamId = otherTeam.Id }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.DeleteAsync($"/api/v1/users/{outsider.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.PostAsJsonAsync("/api/v1/users", NewUserPayload("reach_new@pulse.io", otherTeam.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

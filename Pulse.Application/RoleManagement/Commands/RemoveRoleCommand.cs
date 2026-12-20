@@ -23,16 +23,18 @@ public record RemoveRoleCommand(
 public class RemoveRoleHandler : IRequestHandler<RemoveRoleCommand, ServiceResult<UserDto>>
 {
     private readonly IEngineerRepository _engineers;
+    private readonly ITeamRepository _teams;
     private readonly IAuditLogRepository _audit;
     private readonly IRealtimeNotifier _realtime;
     private readonly IRoleAssignmentSync _roleAssignments;
     private readonly IRoleAccessResolver _roleAccess;
 
     public RemoveRoleHandler(
-        IEngineerRepository engineers, IAuditLogRepository audit,
+        IEngineerRepository engineers, ITeamRepository teams, IAuditLogRepository audit,
         IRealtimeNotifier realtime, IRoleAssignmentSync roleAssignments, IRoleAccessResolver roleAccess)
     {
         _engineers = engineers;
+        _teams = teams;
         _audit = audit;
         _realtime = realtime;
         _roleAssignments = roleAssignments;
@@ -49,12 +51,16 @@ public class RemoveRoleHandler : IRequestHandler<RemoveRoleCommand, ServiceResul
         if (engineer.Id == cmd.ActorId)
             return ServiceResult<UserDto>.Fail("FORBIDDEN", "You cannot change your own role.");
 
-        var (isOrgWide, scopeProblem) = await UserManagementScope.ResolveAsync(cmd.ActorId, _roleAccess, ct, "roles.assign");
+        var (scope, scopeProblem) = await UserManagementScope.ResolveDepartmentAsync(
+            cmd.ActorId, cmd.ActorRole, _engineers, _teams, _roleAccess, ct, "roles.assign");
         if (scopeProblem is not null)
             return ServiceResult<UserDto>.Fail(scopeProblem.Code, scopeProblem.Message);
 
-        if (isOrgWide != true)
+        if (!scope!.IsUnrestricted)
         {
+            if (await UserManagementScope.CheckTargetAsync(scope, engineer, _teams, ct) is { } targetProblem)
+                return ServiceResult<UserDto>.Fail(targetProblem.Code, targetProblem.Message);
+
             var creatableRoles = Roles.CreatableByDeptHead(cmd.ActorRole);
             if (!creatableRoles.Contains(cmd.Role))
                 return ServiceResult<UserDto>.Fail("FORBIDDEN", "You can only manage roles in your department.");

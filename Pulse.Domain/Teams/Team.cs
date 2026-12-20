@@ -20,8 +20,10 @@ public class Team : Entity
 
     private Team() { }
 
-    public static Team Create(string name, Guid? teamLeadId = null, string? department = null) =>
-        new() { Name = name, TeamLeadId = teamLeadId, Department = department };
+    /// <param name="organizationId">Only needed when there is no caller organization to stamp the row with,
+    /// as when an operator creates an organization.</param>
+    public static Team Create(string name, Guid? teamLeadId = null, string? department = null, Guid? organizationId = null) =>
+        new() { Name = name, TeamLeadId = teamLeadId, Department = department, OrganizationId = organizationId ?? Organization.DefaultId };
 
     public void Update(string name) => Name = name;
 

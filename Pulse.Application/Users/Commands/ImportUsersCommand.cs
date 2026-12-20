@@ -68,7 +68,8 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
         if (cmd.Rows.Count > 200)
             return ServiceResult<ImportResult>.Fail("BUSINESS_RULE_VIOLATION", "Cannot import more than 200 users at once.");
 
-        var (isOrgWide, scopeProblem) = await UserManagementScope.ResolveAsync(cmd.ActorId, _roleAccess, ct, "import.users");
+        var (scope, scopeProblem) = await UserManagementScope.ResolveDepartmentAsync(
+            cmd.ActorId, cmd.CallerRole, _engineers, _teams, _roleAccess, ct, "import.users");
         if (scopeProblem is not null)
             return ServiceResult<ImportResult>.Fail(scopeProblem.Code, scopeProblem.Message);
 
@@ -77,7 +78,9 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Build team cache: name → id (auto-create unknown teams)
-        var teamMap = (await _teams.ListAllAsync(ct))
+        var allTeams = await _teams.ListAllAsync(ct);
+        var teamDepartment = allTeams.ToDictionary(t => t.Name, t => t.Department, StringComparer.OrdinalIgnoreCase);
+        var teamMap = allTeams
             .ToDictionary(t => t.Name, t => t.Id, StringComparer.OrdinalIgnoreCase);
 
         var failures = new List<ImportRowFailure>();
@@ -109,7 +112,7 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
                 continue;
             }
 
-            if (isOrgWide != true)
+            if (!scope!.IsUnrestricted)
             {
                 var allowed = Roles.CreatableByDeptHead(cmd.CallerRole);
                 if (!allowed.Contains(row.Role))
@@ -128,6 +131,14 @@ public class ImportUsersHandler : IRequestHandler<ImportUsersCommand, ServiceRes
             if (existingEmails.Contains(email) || seenEmails.Contains(email))
             {
                 failures.Add(new ImportRowFailure(rowNum, $"'{email}' already exists — skipped."));
+                continue;
+            }
+
+            if (!scope!.IsUnrestricted && !string.IsNullOrWhiteSpace(row.Team)
+                && row.Team.Trim() is var requested
+                && (!teamMap.ContainsKey(requested) || !UserManagementScope.SameDepartment(scope, teamDepartment[requested])))
+            {
+                failures.Add(new ImportRowFailure(rowNum, $"Team '{requested}' is not in your department — skipped."));
                 continue;
             }
 

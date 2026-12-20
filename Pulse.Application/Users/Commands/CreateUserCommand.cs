@@ -17,6 +17,7 @@ public record CreateUserCommand(
     bool IsQa,
     Discipline? Discipline,
     Guid ActorId,
+    string ActorRole,
     string? IpAddress) : IRequest<ServiceResult<UserDto>>;
 
 /// <summary>
@@ -36,6 +37,7 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
     private readonly IRoleAssignmentSync _roleAssignments;
 
     private readonly IRoleRepository _roles;
+    private readonly IRoleAccessResolver _roleAccess;
 
     public CreateUserHandler(
         IEngineerRepository engineers,
@@ -46,8 +48,10 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
         IAuditLogRepository audit,
         IAppSettings settings,
         IRoleAssignmentSync roleAssignments,
-        IRoleRepository roles)
+        IRoleRepository roles,
+        IRoleAccessResolver roleAccess)
     {
+        _roleAccess = roleAccess;
         _roles = roles;
         _engineers = engineers;
         _teams = teams;
@@ -61,6 +65,14 @@ public class CreateUserHandler : IRequestHandler<CreateUserCommand, ServiceResul
 
     public async Task<ServiceResult<UserDto>> Handle(CreateUserCommand cmd, CancellationToken ct)
     {
+        var (scope, scopeProblem) = await UserManagementScope.ResolveDepartmentAsync(
+            cmd.ActorId, cmd.ActorRole, _engineers, _teams, _roleAccess, ct);
+        if (scopeProblem is not null)
+            return ServiceResult<UserDto>.Fail(scopeProblem.Code, scopeProblem.Message);
+        if (cmd.TeamId is Guid requestedTeam
+            && await UserManagementScope.CheckTeamAsync(scope!, requestedTeam, _teams, ct) is { } teamProblem)
+            return ServiceResult<UserDto>.Fail(teamProblem.Code, teamProblem.Message);
+
         if (await SensitiveRoles.IsSensitiveAsync(cmd.Role, _roles, ct))
             return ServiceResult<UserDto>.Fail("BUSINESS_RULE_VIOLATION", SensitiveRoles.CreateRefusal);
 

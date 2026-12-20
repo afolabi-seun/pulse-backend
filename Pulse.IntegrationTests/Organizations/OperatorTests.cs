@@ -126,7 +126,7 @@ public class OperatorTests : IntegrationTestBase, IClassFixture<PulseWebApplicat
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var orgAEngineer = await SeedEngineerAsync($"taken_{suffix}@pulse.io");
         var orgBHead = await CreateOrganizationAndActivateHeadAsync(suffix);
-        var orgBTeam = await SeedTeamInOrganizationAsync($"org-{suffix}", $"Org B team {suffix}");
+        var orgBTeam = await StarterTeamIdAsync($"org-{suffix}");
 
         var response = await orgBHead.PostAsJsonAsync("/api/v1/users", new
         {
@@ -135,6 +135,30 @@ public class OperatorTests : IntegrationTestBase, IClassFixture<PulseWebApplicat
         });
 
         response.StatusCode.Should().Be(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_new_organizations_first_head_can_invite_someone_into_the_starter_team()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var head = await CreateOrganizationAndActivateHeadAsync(suffix);
+        var teamId = await StarterTeamIdAsync($"org-{suffix}");
+
+        var response = await head.PostAsJsonAsync("/api/v1/users", new
+        {
+            name = "First Hire", email = $"hire_{suffix}@pulse.io", role = Roles.Engineer, baselinePoints = 20, baselineCycleDays = 14,
+            teamId,
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<Guid> StarterTeamIdAsync(string orgSlug)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PulseDbContext>();
+        var orgId = (await db.Organizations.SingleAsync(o => o.Slug == orgSlug)).Id;
+        return (await db.Teams.IgnoreQueryFilters().SingleAsync(t => t.OrganizationId == orgId)).Id;
     }
 
     [Fact]

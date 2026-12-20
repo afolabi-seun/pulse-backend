@@ -5,6 +5,7 @@ using Pulse.Application.RoleManagement.Commands;
 using Pulse.Domain.Engineers;
 using Pulse.Domain.Permissions;
 using Pulse.Domain.RoleManagement;
+using Pulse.Domain.Teams;
 using FluentAssertions;
 using Moq;
 
@@ -13,6 +14,7 @@ namespace Pulse.UnitTests.Users;
 public class GiveRoleHandlerTests
 {
     private readonly Mock<IEngineerRepository> _engineers = new();
+    private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
     private readonly Mock<IRealtimeNotifier> _realtime = new();
     private readonly Mock<IRoleAssignmentSync> _roleAssignments = new();
@@ -34,7 +36,7 @@ public class GiveRoleHandlerTests
     }
 
     private GiveRoleHandler CreateHandler() =>
-        new(_engineers.Object, _audit.Object, _realtime.Object, _roleAssignments.Object, _roleAccess.Object,
+        new(_engineers.Object, _teams.Object, _audit.Object, _realtime.Object, _roleAssignments.Object, _roleAccess.Object,
             _roles.Object, _requests.Object,
             new RoleAssignmentRequestNotifier(_engineers.Object, _roles.Object, new Mock<INotificationDispatcher>().Object, new Mock<IAppSettings>().Object));
 
@@ -129,7 +131,7 @@ public class GiveRoleHandlerTests
     [Fact]
     public async Task A_department_scoped_caller_cannot_give_a_role_outside_their_allowed_set()
     {
-        var headId = Guid.NewGuid();
+        var headId = SeedHead("Engineering");
         var engineer = SeedEngineer(Roles.Engineer);
         _roleAccess.Setup(r => r.ResolveAsync(headId, default))
             .ReturnsAsync(new Dictionary<string, Scope> { ["roles.assign"] = Scope.Department });
@@ -145,7 +147,7 @@ public class GiveRoleHandlerTests
     [Fact]
     public async Task A_department_scoped_caller_can_give_an_allowed_role_in_their_own_department()
     {
-        var headId = Guid.NewGuid();
+        var headId = SeedHead("Engineering");
         var engineer = SeedEngineer(Roles.Engineer);
         _roleAccess.Setup(r => r.ResolveAsync(headId, default))
             .ReturnsAsync(new Dictionary<string, Scope> { ["roles.assign"] = Scope.Department });
@@ -199,5 +201,37 @@ public class GiveRoleHandlerTests
             new GiveRoleCommand(engineer.Id, Roles.HeadOfRnD, null, Guid.NewGuid(), Roles.HeadOfPmo, null), default);
 
         _requests.Verify(r => r.AddAsync(It.IsAny<RoleAssignmentRequest>(), default), Times.Never);
+    }
+
+    private Team SeedTeam(string department)
+    {
+        var team = Team.Create(department + " team", null, department);
+        _teams.Setup(r => r.GetByIdAsync(team.Id, default)).ReturnsAsync(team);
+        return team;
+    }
+
+    private Guid SeedHead(string department)
+    {
+        var head = Engineer.Create("Hana Head", "hana@pulse.io", "hash", Roles.HeadOfRnD, 20, 14);
+        head.AssignToTeam(SeedTeam(department).Id);
+        _engineers.Setup(r => r.GetByIdAsync(head.Id, default)).ReturnsAsync(head);
+        return head.Id;
+    }
+
+    [Theory]
+    [InlineData(Roles.Engineer, "Design")]      // someone in another department
+    [InlineData(Roles.Executive, "Engineering")] // someone whose role a head may not manage
+    public async Task A_department_scoped_caller_cannot_act_on_someone_outside_their_reach(string targetRole, string targetDepartment)
+    {
+        var headId = SeedHead("Engineering");
+        var engineer = SeedEngineer(targetRole);
+        engineer.AssignToTeam(SeedTeam(targetDepartment).Id);
+        _roleAccess.Setup(r => r.ResolveAsync(headId, default))
+            .ReturnsAsync(new Dictionary<string, Scope> { ["roles.assign"] = Scope.Department });
+
+        var result = await CreateHandler().Handle(new GiveRoleCommand(engineer.Id, Roles.TeamLead, null, headId, Roles.HeadOfRnD, null), default);
+
+        result.ErrorCode.Should().Be("FORBIDDEN");
+        engineer.Role.Should().Be(targetRole);
     }
 }
