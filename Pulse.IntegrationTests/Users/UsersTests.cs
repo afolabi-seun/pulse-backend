@@ -457,7 +457,7 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     public async Task A_department_head_is_offered_only_their_departments_roles_without_their_own()
     {
         var team = await SeedTeamAsync("Assignable Team", department: "Assignable Dept");
-        await SeedEngineerInTeamAsync("assignable_head@pulse.io", Roles.HeadOfRnD, team);
+        await SeedEngineerInTeamAsync("assignable_head@pulse.io", Roles.HeadOfFunctional, team);
         var target = await SeedEngineerInTeamAsync("assignable_target@pulse.io", Roles.Engineer, team);
         var client = await AuthenticatedClientAsync("assignable_head@pulse.io");
 
@@ -481,7 +481,7 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
     {
         var team = await SeedTeamAsync("Reach Own Team", department: "Reach Own Dept");
         var otherTeam = await SeedTeamAsync("Reach Other Team", department: "Reach Other Dept");
-        await SeedEngineerInTeamAsync("reach_head@pulse.io", Roles.HeadOfRnD, team);
+        await SeedEngineerInTeamAsync("reach_head@pulse.io", Roles.HeadOfFunctional, team);
         var outsider = await SeedEngineerInTeamAsync("reach_outsider@pulse.io", Roles.Engineer, otherTeam);
         var mine = await SeedEngineerInTeamAsync("reach_mine@pulse.io", Roles.Engineer, team);
         var client = await AuthenticatedClientAsync("reach_head@pulse.io");
@@ -496,5 +496,50 @@ public class UsersTests : IntegrationTestBase, IClassFixture<PulseWebApplication
         (await client.DeleteAsync($"/api/v1/users/{outsider.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await client.PostAsJsonAsync("/api/v1/users", NewUserPayload("reach_new@pulse.io", otherTeam.Id)))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task The_head_of_rnd_may_give_roles_across_the_organisation_but_not_to_themselves()
+    {
+        var team = await SeedTeamAsync("Rnd Own Team", department: "Rnd Own Dept");
+        var head = await SeedEngineerInTeamAsync("rnd_wide@pulse.io", Roles.HeadOfRnD, team);
+        var executive = await SeedEngineerAsync("rnd_wide_exec@pulse.io", Roles.Executive);
+        var client = await AuthenticatedClientAsync(head.Email);
+
+        (await AssignableRolesAsync(client, executive.Id)).Should().BeEquivalentTo(Roles.All.Except([Roles.Executive]));
+        (await AssignableRolesAsync(client, head.Id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_department_head_cannot_manage_or_reinvite_someone_outside_their_department()
+    {
+        var team = await SeedTeamAsync("Invite Own Team", department: "Invite Own Dept");
+        await SeedEngineerInTeamAsync("invite_head@pulse.io", Roles.HeadOfRnD, team);
+        var mine = await SeedEngineerInTeamAsync("invite_mine@pulse.io", Roles.Engineer, team);
+        var executive = await SeedEngineerAsync("invite_exec@pulse.io", Roles.Executive);
+        var client = await AuthenticatedClientAsync("invite_head@pulse.io");
+
+        async Task<bool> CanManage(Guid id) =>
+            (await client.GetFromJsonAsync<ApiResponse<bool>>($"/api/v1/users/{id}/can-manage", JsonOpts))!.Data;
+
+        (await CanManage(mine.Id)).Should().BeTrue();
+        (await CanManage(executive.Id)).Should().BeFalse();
+        (await client.PostAsync($"/api/v1/users/{executive.Id}/resend-invite", null))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task The_head_of_rnd_sees_people_in_other_departments()
+    {
+        var mine = await SeedTeamAsync("Seeing Own Team", department: "Seeing Own Dept");
+        var other = await SeedTeamAsync("Seeing Other Team", department: "Seeing Other Dept");
+        await SeedEngineerInTeamAsync("seeing_head@pulse.io", Roles.HeadOfRnD, mine);
+        var outsider = await SeedEngineerInTeamAsync("seeing_outsider@pulse.io", Roles.Designer, other);
+        var client = await AuthenticatedClientAsync("seeing_head@pulse.io");
+
+        var list = await client.GetAsync($"/api/v1/users?limit=100&role={Roles.Designer}");
+
+        list.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await list.Content.ReadAsStringAsync()).Should().Contain(outsider.Id.ToString());
     }
 }

@@ -5,7 +5,7 @@ using MediatR;
 
 namespace Pulse.Application.Users.Commands;
 
-public record ResendInviteCommand(Guid UserId, Guid ActorId, string? IpAddress) : IRequest<ServiceResult<bool>>;
+public record ResendInviteCommand(Guid UserId, Guid ActorId, string ActorRole, string? IpAddress) : IRequest<ServiceResult<bool>>;
 
 /// <summary>
 /// Generates a fresh activation token for an existing user and resends the welcome/activation email.
@@ -19,13 +19,18 @@ public class ResendInviteHandler : IRequestHandler<ResendInviteCommand, ServiceR
     private readonly IAuditLogRepository _audit;
     private readonly IAppSettings _settings;
 
+    private readonly ITeamRepository _teams;
+    private readonly IRoleAccessResolver _roleAccess;
+
     public ResendInviteHandler(
         IEngineerRepository engineers,
         IJwtService jwt,
         IEmailQueue emailQueue,
         IAuditLogRepository audit,
-        IAppSettings settings)
+        IAppSettings settings, ITeamRepository teams, IRoleAccessResolver roleAccess)
     {
+        _teams = teams;
+        _roleAccess = roleAccess;
         _engineers = engineers;
         _jwt = jwt;
         _emailQueue = emailQueue;
@@ -38,6 +43,13 @@ public class ResendInviteHandler : IRequestHandler<ResendInviteCommand, ServiceR
         var engineer = await _engineers.GetByIdAsync(cmd.UserId, ct);
         if (engineer is null)
             return ServiceResult<bool>.Fail("NOT_FOUND", "User not found.");
+
+        var (scope, scopeProblem) = await UserManagementScope.ResolveDepartmentAsync(
+            cmd.ActorId, cmd.ActorRole, _engineers, _teams, _roleAccess, ct);
+        if (scopeProblem is not null)
+            return ServiceResult<bool>.Fail(scopeProblem.Code, scopeProblem.Message);
+        if (await UserManagementScope.CheckTargetAsync(scope!, engineer, _teams, ct) is { } targetProblem)
+            return ServiceResult<bool>.Fail(targetProblem.Code, targetProblem.Message);
 
         if (!engineer.IsActive)
             return ServiceResult<bool>.Fail("INVALID_OPERATION", "Cannot resend invite to a deactivated user.");

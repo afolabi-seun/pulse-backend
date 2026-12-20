@@ -183,6 +183,14 @@ public class UsersController : ControllerBase
         (await _mediator.Send(new RemoveRoleCommand(
             id, role, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty, GetIp()))).ToActionResult();
 
+    /// <summary>Whether the caller may edit, deactivate or re-invite this user.</summary>
+    [HttpGet("{id:guid}/can-manage")]
+    [RequiresPermission("users.manage", Scope.Department)]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CanManage(Guid id) =>
+        (await _mediator.Send(new CanManageUserQuery(
+            id, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty))).ToActionResult();
+
     /// <summary>The roles the caller may give this user. Empty when they may give none.</summary>
     [HttpGet("{id:guid}/assignable-roles")]
     [RequiresPermission("roles.assign", Scope.Department)]
@@ -217,7 +225,7 @@ public class UsersController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> ResendInvite(Guid id)
     {
-        var result = await _mediator.Send(new ResendInviteCommand(id, GetActorId(), GetIp()));
+        var result = await _mediator.Send(new ResendInviteCommand(id, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty, GetIp()));
         return result.IsSuccess ? NoContent() : result.ToActionResult();
     }
 

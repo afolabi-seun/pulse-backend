@@ -2,6 +2,7 @@ using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Users;
 using Pulse.Domain.Engineers;
+using Pulse.Domain.Permissions;
 using MediatR;
 
 namespace Pulse.Application.Users.Queries;
@@ -15,8 +16,11 @@ public class ListUsersHandler : IRequestHandler<ListUsersQuery, ServiceResult<Pa
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository     _teams;
 
-    public ListUsersHandler(IEngineerRepository engineers, ITeamRepository teams)
+    private readonly IRoleAccessResolver _roleAccess;
+
+    public ListUsersHandler(IEngineerRepository engineers, ITeamRepository teams, IRoleAccessResolver roleAccess)
     {
+        _roleAccess = roleAccess;
         _engineers = engineers;
         _teams     = teams;
     }
@@ -30,7 +34,10 @@ public class ListUsersHandler : IRequestHandler<ListUsersQuery, ServiceResult<Pa
 
         IReadOnlyList<Guid>? callerTeamIds = null;
 
-        if (!Roles.UserManagementGlobalRoles.Contains(query.CallerRole))
+        var resolved = await _roleAccess.ResolveAsync(query.CallerId, ct);
+        var seesEveryone = Roles.UserManagementGlobalRoles.Contains(query.CallerRole)
+            || (resolved.TryGetValue("users.view", out var viewScope) && viewScope == Scope.Organisation);
+        if (!seesEveryone)
         {
             var caller = await _engineers.GetByIdAsync(query.CallerId, ct);
             if (caller?.TeamId is Guid callerTeamId)
