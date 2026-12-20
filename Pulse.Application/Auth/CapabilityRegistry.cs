@@ -89,6 +89,9 @@ public static class CapabilityRegistry
     /// <summary>Leadership and Operating Executive: drives the frontend's Directives nav and route
     /// (department heads reach it through any-head). Authorization is directives.* and DirectivePolicy.</summary>
     public const string DirectivesAccess      = "directives-access";
+    /// <summary>Operating Executive: shows the Departments tab when creating a directive. Authorization is
+    /// directives.assign_department.</summary>
+    public const string DirectivesAssignDepartments = "directives-assign-departments";
     /// <summary>Who sees the Approvals screen: mirrors the roles.manage seed. It only drives the frontend's
     /// nav and route; RoleAssignmentRequestsController enforces the real permission.</summary>
     public const string ApprovalsAccess       = "approvals-access";
@@ -195,6 +198,10 @@ public static class CapabilityRegistry
         [DirectivesAccess] = new(
             new HashSet<string> { Roles.Leadership, Roles.OperatingExecutive },
             "Directives access required."),
+
+        [DirectivesAssignDepartments] = new(
+            new HashSet<string> { Roles.OperatingExecutive },
+            "Operating Executive access required."),
 
         [ExecutiveRead] = new(
             new HashSet<string> { Roles.Executive, Roles.Leadership, Roles.OperatingExecutive },

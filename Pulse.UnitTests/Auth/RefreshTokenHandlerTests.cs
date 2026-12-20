@@ -18,7 +18,14 @@ public class RefreshTokenHandlerTests
         _settings.Setup(s => s.RefreshTokenIdleTimeoutMinutes).Returns(60);
 
     private RefreshTokenHandler CreateHandler() =>
-        new(_refreshTokens.Object, _engineers.Object, _jwt.Object, _audit.Object, _settings.Object);
+        new(_refreshTokens.Object, _engineers.Object, _jwt.Object, _audit.Object, _settings.Object, RoleAccess());
+
+    private static IRoleAccessResolver RoleAccess()
+    {
+        var roleAccess = new Mock<IRoleAccessResolver>();
+        roleAccess.Setup(r => r.GetActiveRoleNamesAsync(It.IsAny<Guid>(), default)).ReturnsAsync(new HashSet<string>());
+        return roleAccess.Object;
+    }
 
     private static Engineer ActiveEngineer() =>
         Engineer.Create("Dev", "dev@pulse.io", "hash", Roles.Engineer, 20, 14);

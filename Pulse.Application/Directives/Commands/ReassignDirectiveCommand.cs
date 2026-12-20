@@ -55,7 +55,7 @@ public class ReassignDirectiveHandler : IRequestHandler<ReassignDirectiveCommand
             newAssignee = await _engineers.GetByIdAsync(peerId, ct);
             if (newAssignee is null || !newAssignee.IsActive)
                 return ServiceResult<DirectiveDto>.Fail("NOT_FOUND", "That person was not found, or is no longer active.");
-            if (newAssignee.Role is not (Roles.Leadership or Roles.OperatingExecutive))
+            if (!await DirectiveAssignees.IsEligibleAsync(newAssignee.Id, _engineers, ct))
                 return ServiceResult<DirectiveDto>.Fail("VALIDATION_ERROR", "A directive can only be assigned to a Leadership member or the Operating Executive.");
         }
         else

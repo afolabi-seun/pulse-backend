@@ -17,7 +17,13 @@ public class GetMeHandler : IRequestHandler<GetMeQuery, ServiceResult<AuthUserDt
 {
     private readonly IEngineerRepository _engineers;
 
-    public GetMeHandler(IEngineerRepository engineers) => _engineers = engineers;
+    private readonly IRoleAccessResolver _roleAccess;
+
+    public GetMeHandler(IEngineerRepository engineers, IRoleAccessResolver roleAccess)
+    {
+        _engineers = engineers;
+        _roleAccess = roleAccess;
+    }
 
     public async Task<ServiceResult<AuthUserDto>> Handle(GetMeQuery query, CancellationToken ct)
     {
@@ -27,6 +33,6 @@ public class GetMeHandler : IRequestHandler<GetMeQuery, ServiceResult<AuthUserDt
 
         return ServiceResult<AuthUserDto>.Ok(new AuthUserDto(
             engineer.Id, engineer.Name, engineer.Email, engineer.Role,
-            PermissionService.For(engineer.Role), CapabilityRegistry.ResolveFor(engineer.Role)));
+            PermissionService.For(engineer.Role), await AuthCapabilities.ForAsync(engineer, _roleAccess, ct)));
     }
 }
