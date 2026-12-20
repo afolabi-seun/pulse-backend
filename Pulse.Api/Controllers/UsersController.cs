@@ -6,6 +6,7 @@ using Pulse.Api.Common;
 using Pulse.Application.Common;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.RoleManagement.Commands;
+using Pulse.Application.RoleManagement.Queries;
 using Pulse.Application.Users;
 using Pulse.Application.Users.Commands;
 using Pulse.Application.Users.Queries;
@@ -182,6 +183,22 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> RemoveRole(Guid id, string role) =>
         (await _mediator.Send(new RemoveRoleCommand(
             id, role, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty, GetIp()))).ToActionResult();
+
+    /// <summary>The caller's own role requests for this user that are still waiting for approval.</summary>
+    [HttpGet("{id:guid}/role-requests")]
+    [RequiresPermission("roles.assign", Scope.Department)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<MyRoleAssignmentRequestDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListMyRoleRequests(Guid id) =>
+        (await _mediator.Send(new ListMyRoleAssignmentRequestsQuery(id, GetActorId()))).ToActionResult();
+
+    /// <summary>Withdraws a role request. Only the person who made it may.</summary>
+    [HttpDelete("{id:guid}/role-requests/{requestId:guid}")]
+    [RequiresPermission("roles.assign", Scope.Department)]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> WithdrawRoleRequest(Guid id, Guid requestId) =>
+        (await _mediator.Send(new CancelRoleAssignmentCommand(id, requestId, GetActorId(), GetIp()))).ToActionResult();
 
     /// <summary>Resends the account activation email to a user with a fresh link.</summary>
     [HttpPost("{id:guid}/resend-invite")]
