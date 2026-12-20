@@ -47,6 +47,14 @@ public class DirectivesController : ControllerBase
     public async Task<IActionResult> ListDirectives([FromQuery] DirectiveStatus? status, [FromQuery] Guid? departmentId, [FromQuery] bool? overdue) =>
         (await _mediator.Send(new ListDirectivesQuery(GetActorId(), status, departmentId, overdue))).ToActionResult();
 
+    /// <summary>The people a directive can be assigned to.</summary>
+    [HttpGet("assignees")]
+    [RequiresPermission("directives.create", Scope.Organisation)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<DirectiveAssigneeDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ListAssignees() =>
+        (await _mediator.Send(new ListDirectiveAssigneesQuery())).ToActionResult();
+
     [HttpGet("{id:guid}", Name = "GetDirective")]
     [ProducesResponseType(typeof(ApiResponse<DirectiveDetailDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]

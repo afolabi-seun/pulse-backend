@@ -43,7 +43,7 @@ public class CreateDirectiveHandler : IRequestHandler<CreateDirectiveCommand, Se
         var assignee = await _engineers.GetByIdAsync(cmd.AssigneeEngineerId, ct);
         if (assignee is null || !assignee.IsActive)
             return ServiceResult<DirectiveDto>.Fail("NOT_FOUND", "That person was not found, or is no longer active.");
-        if (assignee.Role is not (Roles.Leadership or Roles.OperatingExecutive))
+        if (!await DirectiveAssignees.IsEligibleAsync(assignee.Id, _engineers, ct))
             return ServiceResult<DirectiveDto>.Fail("VALIDATION_ERROR", "A directive can only be assigned to a Leadership member or the Operating Executive.");
 
         Directive directive;

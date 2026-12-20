@@ -1,3 +1,6 @@
+using Pulse.Application.Directives.Queries;
+using Pulse.Application.Common.Interfaces;
+using Pulse.Application.Auth;
 using System.Net;
 using System.Net.Http.Json;
 using Pulse.Application.Common;
@@ -332,5 +335,35 @@ public class DirectivesTests : IntegrationTestBase, IClassFixture<PulseWebApplic
         var client = await AuthenticatedClientAsync(executive.Email);
 
         (await client.GetAsync("/api/v1/directives")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Someone_holding_leadership_as_a_second_role_can_be_picked_assigned_and_open_directives()
+    {
+        await SeedEngineerAsync("dir_2hats_assigner@pulse.io", Roles.OperatingExecutive);
+        var target = await SeedEngineerAsync("dir_2hats_target@pulse.io", Roles.Engineer);
+        using (var scope = Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<IRoleAssignmentSync>()
+                .EnsureAssignedAsync(target.Id, target.OrganizationId, Roles.Leadership, assignedById: null);
+        var client = await AuthenticatedClientAsync("dir_2hats_assigner@pulse.io");
+
+        var assignees = (await (await client.GetAsync("/api/v1/directives/assignees"))
+            .Content.ReadFromJsonAsync<ApiResponse<List<DirectiveAssigneeDto>>>(JsonOpts))!.Data!;
+        assignees.Should().Contain(a => a.Id == target.Id);
+
+        var created = await client.PostAsJsonAsync("/api/v1/directives", new
+        {
+            title = "Second role",
+            assigneeEngineerId = target.Id,
+            dueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30),
+            priority = "Medium",
+        });
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var targetClient = await AuthenticatedClientAsync("dir_2hats_target@pulse.io");
+        var me = (await (await targetClient.GetAsync("/api/v1/auth/me"))
+            .Content.ReadFromJsonAsync<ApiResponse<AuthUserDto>>(JsonOpts))!.Data!;
+        me.Capabilities.Should().Contain(CapabilityRegistry.DirectivesAccess)
+            .And.NotContain(CapabilityRegistry.DirectivesAssignDepartments);
     }
 }

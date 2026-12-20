@@ -17,7 +17,14 @@ public class LoginHandlerTests
     private readonly Mock<IAppSettings> _settings = new();
 
     private LoginHandler CreateHandler() =>
-        new(_engineers.Object, _refreshTokens.Object, _hasher.Object, _jwt.Object, _audit.Object, _emailQueue.Object, _settings.Object);
+        new(_engineers.Object, _refreshTokens.Object, _hasher.Object, _jwt.Object, _audit.Object, _emailQueue.Object, _settings.Object, RoleAccess());
+
+    private static IRoleAccessResolver RoleAccess()
+    {
+        var roleAccess = new Mock<IRoleAccessResolver>();
+        roleAccess.Setup(r => r.GetActiveRoleNamesAsync(It.IsAny<Guid>(), default)).ReturnsAsync(new HashSet<string>());
+        return roleAccess.Object;
+    }
 
     private static Engineer ActiveEngineer(string email = "dev@pulse.io") =>
         Engineer.Create("Dev User", email, "hashed_pw", Roles.Engineer, 20, 14);
