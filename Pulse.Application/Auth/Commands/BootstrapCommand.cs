@@ -24,14 +24,17 @@ public class BootstrapHandler : IRequestHandler<BootstrapCommand, ServiceResult<
     private readonly IAuditLogRepository _audit;
     private readonly IRoleAssignmentSync _roleAssignments;
 
+    private readonly IRoleAccessResolver _roleAccess;
+
     public BootstrapHandler(
         IEngineerRepository engineers,
         IRefreshTokenRepository refreshTokens,
         IPasswordHasher hasher,
         IJwtService jwt,
         IAuditLogRepository audit,
-        IRoleAssignmentSync roleAssignments)
+        IRoleAssignmentSync roleAssignments, IRoleAccessResolver roleAccess)
     {
+        _roleAccess = roleAccess;
         _engineers = engineers;
         _refreshTokens = refreshTokens;
         _hasher = hasher;
@@ -67,6 +70,6 @@ public class BootstrapHandler : IRequestHandler<BootstrapCommand, ServiceResult<
             accessToken,
             rawRefreshToken,
             new AuthUserDto(engineer.Id, engineer.Name, engineer.Email, engineer.Role,
-                PermissionService.For(engineer.Role), CapabilityRegistry.ResolveFor(engineer.Role))));
+                PermissionService.For(engineer.Role), await AuthCapabilities.ForAsync(engineer, _roleAccess, ct))));
     }
 }

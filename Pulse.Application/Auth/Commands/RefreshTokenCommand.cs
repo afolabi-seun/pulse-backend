@@ -19,13 +19,16 @@ public class RefreshTokenHandler : IRequestHandler<RefreshTokenCommand, ServiceR
     private readonly IAuditLogRepository _audit;
     private readonly IAppSettings _settings;
 
+    private readonly IRoleAccessResolver _roleAccess;
+
     public RefreshTokenHandler(
         IRefreshTokenRepository refreshTokens,
         IEngineerRepository engineers,
         IJwtService jwt,
         IAuditLogRepository audit,
-        IAppSettings settings)
+        IAppSettings settings, IRoleAccessResolver roleAccess)
     {
+        _roleAccess = roleAccess;
         _refreshTokens = refreshTokens;
         _engineers = engineers;
         _jwt = jwt;
@@ -74,6 +77,6 @@ public class RefreshTokenHandler : IRequestHandler<RefreshTokenCommand, ServiceR
             accessToken,
             rawNewToken,
             new AuthUserDto(engineer.Id, engineer.Name, engineer.Email, engineer.Role,
-                PermissionService.For(engineer.Role), CapabilityRegistry.ResolveFor(engineer.Role))));
+                PermissionService.For(engineer.Role), await AuthCapabilities.ForAsync(engineer, _roleAccess, ct))));
     }
 }

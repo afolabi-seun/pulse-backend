@@ -20,6 +20,8 @@ public class LoginHandler : IRequestHandler<LoginCommand, ServiceResult<AuthDto>
     private readonly IEmailQueue _emailQueue;
     private readonly IAppSettings _settings;
 
+    private readonly IRoleAccessResolver _roleAccess;
+
     public LoginHandler(
         IEngineerRepository engineers,
         IRefreshTokenRepository refreshTokens,
@@ -27,8 +29,9 @@ public class LoginHandler : IRequestHandler<LoginCommand, ServiceResult<AuthDto>
         IJwtService jwt,
         IAuditLogRepository audit,
         IEmailQueue emailQueue,
-        IAppSettings settings)
+        IAppSettings settings, IRoleAccessResolver roleAccess)
     {
+        _roleAccess = roleAccess;
         _engineers = engineers;
         _refreshTokens = refreshTokens;
         _hasher = hasher;
@@ -93,6 +96,6 @@ public class LoginHandler : IRequestHandler<LoginCommand, ServiceResult<AuthDto>
             accessToken,
             rawRefreshToken,
             new AuthUserDto(engineer.Id, engineer.Name, engineer.Email, engineer.Role,
-                PermissionService.For(engineer.Role), CapabilityRegistry.ResolveFor(engineer.Role))));
+                PermissionService.For(engineer.Role), await AuthCapabilities.ForAsync(engineer, _roleAccess, ct))));
     }
 }
