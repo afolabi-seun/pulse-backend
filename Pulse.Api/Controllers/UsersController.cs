@@ -93,7 +93,7 @@ public class UsersController : ControllerBase
         var result = await _mediator.Send(new CreateUserCommand(
             request.Name, request.Email, request.Role,
             request.BaselinePoints, request.BaselineCycleDays,
-            request.TeamId, request.IsQa, discipline, GetActorId(), GetIp()));
+            request.TeamId, request.IsQa, discipline, GetActorId(), callerRole, GetIp()));
 
         return result.ToCreatedResult("GetUser", new { id = result.Data?.Id });
     }
@@ -139,7 +139,7 @@ public class UsersController : ControllerBase
 
         return (await _mediator.Send(new UpdateUserCommand(
             id, request.IsActive, request.UnlockAccount, request.TeamId,
-            request.IsQa, discipline, GetActorId(), GetIp()))).ToActionResult();
+            request.IsQa, discipline, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty, GetIp()))).ToActionResult();
     }
 
     /// <summary>Returns the roles a user currently holds — RB-04, a person can hold several at once —
@@ -156,8 +156,7 @@ public class UsersController : ControllerBase
     /// <summary>Gives a user an additional role, alongside any they already hold, optionally ending on
     /// a given date.</summary>
     /// <remarks>
-    /// Non-org-wide actors can only give roles within their own department's creatable set (the same
-    /// rule user creation already applies), and only to someone who isn't themselves.
+    /// Non-org-wide actors can only give their department's roles, only to people in their own department, and only to someone who isn't themselves.
     /// </remarks>
     [HttpPost("{id:guid}/roles")]
     [RequiresPermission("roles.assign", Scope.Department)]
@@ -183,6 +182,22 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> RemoveRole(Guid id, string role) =>
         (await _mediator.Send(new RemoveRoleCommand(
             id, role, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty, GetIp()))).ToActionResult();
+
+    /// <summary>Whether the caller may edit, deactivate or re-invite this user.</summary>
+    [HttpGet("{id:guid}/can-manage")]
+    [RequiresPermission("users.manage", Scope.Department)]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CanManage(Guid id) =>
+        (await _mediator.Send(new CanManageUserQuery(
+            id, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty))).ToActionResult();
+
+    /// <summary>The roles the caller may give this user. Empty when they may give none.</summary>
+    [HttpGet("{id:guid}/assignable-roles")]
+    [RequiresPermission("roles.assign", Scope.Department)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<string>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAssignableRoles(Guid id) =>
+        (await _mediator.Send(new ListAssignableRolesQuery(
+            id, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty))).ToActionResult();
 
     /// <summary>The caller's own role requests for this user that are still waiting for approval.</summary>
     [HttpGet("{id:guid}/role-requests")]
@@ -210,7 +225,7 @@ public class UsersController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> ResendInvite(Guid id)
     {
-        var result = await _mediator.Send(new ResendInviteCommand(id, GetActorId(), GetIp()));
+        var result = await _mediator.Send(new ResendInviteCommand(id, GetActorId(), User.FindFirstValue(ClaimTypes.Role) ?? string.Empty, GetIp()));
         return result.IsSuccess ? NoContent() : result.ToActionResult();
     }
 
@@ -230,23 +245,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> DeleteUser(Guid id)
     {
         var callerRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-        var (isOrgWide, problem) = await UserManagementScope.ResolveAsync(GetActorId(), _roleAccess, HttpContext.RequestAborted);
-        if (problem is not null)
-            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure(problem.Code, problem.Message));
-
-        if (isOrgWide != true)
-        {
-            var target = (await _mediator.Send(new GetUserQuery(id))).Data;
-            if (target is null)
-                return NotFound(ApiResponse<object>.Failure("NOT_FOUND", "User not found."));
-
-            var allowed = Roles.CreatableByDeptHead(callerRole);
-            if (!allowed.Contains(target.Role))
-                return StatusCode(StatusCodes.Status403Forbidden,
-                    ApiResponse<object>.Failure("FORBIDDEN", "You can only deactivate users in your department."));
-        }
-
-        var result = await _mediator.Send(new DeleteUserCommand(id, GetActorId(), GetIp()));
+        var result = await _mediator.Send(new DeleteUserCommand(id, GetActorId(), callerRole, GetIp()));
         return result.IsSuccess ? NoContent() : result.ToActionResult();
     }
 

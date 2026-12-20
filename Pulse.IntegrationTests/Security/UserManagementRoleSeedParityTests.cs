@@ -48,9 +48,10 @@ public class UserManagementRoleSeedParityTests : IntegrationTestBase, IClassFixt
     public async Task Create_user_agrees_with_the_old_inline_role_eligibility_check(string callerRole, string? creatableRole)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        await SeedEngineerAsync($"ump_caller_{suffix}@pulse.io", callerRole);
+        var caller = await SeedEngineerAsync($"ump_caller_{suffix}@pulse.io", callerRole);
+        var team = await SeedTeamAsync($"UMP Team {suffix}", department: $"UMP Dept {suffix}");
+        await AssignEngineerToTeamAsync(caller.Id, team.Id);
         var client = await AuthenticatedClientAsync($"ump_caller_{suffix}@pulse.io");
-        var team = await SeedTeamAsync($"UMP Team {suffix}");
 
         var response = await client.PostAsJsonAsync("/api/v1/users", new
         {

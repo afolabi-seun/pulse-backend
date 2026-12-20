@@ -16,6 +16,7 @@ public record UpdateUserCommand(
     bool? IsQa,
     Discipline? Discipline,
     Guid ActorId,
+    string ActorRole,
     string? IpAddress) : IRequest<ServiceResult<UserDto>>;
 
 /// <summary>
@@ -29,6 +30,7 @@ public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResul
 {
     private readonly IEngineerRepository _engineers;
     private readonly ITeamRepository _teams;
+    private readonly IRoleAccessResolver _roleAccess;
     private readonly IAuditLogRepository _audit;
 
     private readonly IRoleRepository _roles;
@@ -39,8 +41,9 @@ public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResul
     public UpdateUserHandler(
         IEngineerRepository engineers, ITeamRepository teams, IAuditLogRepository audit,
         IRoleRepository roles, IRoleAssignmentSync roleAssignments, IRoleAssignmentRequestRepository requests,
-        RoleAssignmentRequestNotifier notifier)
+        RoleAssignmentRequestNotifier notifier, IRoleAccessResolver roleAccess)
     {
+        _roleAccess = roleAccess;
         _roles = roles;
         _roleAssignments = roleAssignments;
         _requests = requests;
@@ -55,6 +58,25 @@ public class UpdateUserHandler : IRequestHandler<UpdateUserCommand, ServiceResul
         var engineer = await _engineers.GetByIdAsync(cmd.UserId, ct);
         if (engineer is null)
             return ServiceResult<UserDto>.Fail("NOT_FOUND", $"User '{cmd.UserId}' not found.");
+
+        var (scope, scopeProblem) = await UserManagementScope.ResolveDepartmentAsync(
+            cmd.ActorId, cmd.ActorRole, _engineers, _teams, _roleAccess, ct);
+        if (scopeProblem is not null)
+            return ServiceResult<UserDto>.Fail(scopeProblem.Code, scopeProblem.Message);
+
+        // RB-09: nobody can change their own active status or lock, even an unrestricted actor.
+        if (engineer.Id == cmd.ActorId && (cmd.IsActive is not null || cmd.UnlockAccount is not null))
+            return ServiceResult<UserDto>.Fail("FORBIDDEN", "You cannot change your own active status or lock.");
+
+        if (!scope!.IsUnrestricted)
+        {
+            if (engineer.Id != cmd.ActorId && await UserManagementScope.CheckTargetAsync(scope, engineer, _teams, ct) is { } targetProblem)
+                return ServiceResult<UserDto>.Fail(targetProblem.Code, targetProblem.Message);
+
+            if (cmd.TeamId is Guid newTeamId
+                && await UserManagementScope.CheckTeamAsync(scope, newTeamId, _teams, ct) is { } teamProblem)
+                return ServiceResult<UserDto>.Fail(teamProblem.Code, teamProblem.Message);
+        }
 
         // A QA engineer with no discipline is invisible to discipline-based QA routing (both the
         // auto-assign-on-send-to-QA match and the assignee picker's discipline filter) — fail
