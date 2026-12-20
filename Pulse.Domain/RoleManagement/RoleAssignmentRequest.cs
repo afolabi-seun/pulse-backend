@@ -2,7 +2,7 @@ using Pulse.Domain.Common;
 
 namespace Pulse.Domain.RoleManagement;
 
-public enum RoleRequestStatus { Pending, Approved, Rejected, Expired }
+public enum RoleRequestStatus { Pending, Approved, Rejected, Expired, Cancelled }
 
 /// <summary>A request to give a sensitive role to a person. It takes effect only once someone who is
 /// neither the requester nor the person receiving it approves it.
@@ -47,6 +47,25 @@ public class RoleAssignmentRequest : Entity
         DecidedById = rejectedById;
         DecidedAt = DateTime.UtcNow;
         RejectionReason = reason;
+    }
+
+    /// <summary>The requester takes the request back before anyone has decided it.</summary>
+    public void Cancel(Guid actorId)
+    {
+        if (actorId != RequestedById)
+            throw new DomainException("Only the person who asked for this role can withdraw the request.");
+
+        Supersede();
+    }
+
+    /// <summary>Closes a pending request because a newer one for the same role replaces it.</summary>
+    public void Supersede()
+    {
+        if (Status != RoleRequestStatus.Pending)
+            throw new DomainException("This request is no longer pending.");
+
+        Status = RoleRequestStatus.Cancelled;
+        DecidedAt = DateTime.UtcNow;
     }
 
     public void Expire(DateTime now)

@@ -177,4 +177,66 @@ public class RoleAssignmentApprovalTests : IntegrationTestBase, IClassFixture<Pu
         (await NotificationKindsAsync(requesterClient)).Should().Contain("role_assignment_expired");
         (await HoldsAsync(target.Id, Roles.HR)).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task Only_the_requester_can_withdraw_a_request()
+    {
+        var requester = await SeedAdminAsync("ra_w_requester@cadence.io");
+        var other = await SeedAdminAsync("ra_w_other@cadence.io");
+        var target = await SeedEngineerAsync("ra_w_target@cadence.io", Roles.Engineer);
+        var requesterClient = await AuthenticatedClientAsync(requester.Email);
+        var otherClient = await AuthenticatedClientAsync(other.Email);
+        await GiveAsync(requesterClient, target.Id, Roles.HeadOfRnD);
+        var request = (await PendingAsync(otherClient, target.Id)).Single();
+        var url = $"/api/v1/users/{target.Id}/role-requests/{request.Id}";
+
+        (await otherClient.DeleteAsync(url)).IsSuccessStatusCode.Should().BeFalse();
+        (await requesterClient.DeleteAsync(url)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await PendingAsync(otherClient, target.Id)).Should().BeEmpty();
+        (await otherClient.PostAsync($"/api/v1/role-assignment-requests/{request.Id}/approve", null))
+            .IsSuccessStatusCode.Should().BeFalse();
+        (await HoldsAsync(target.Id, Roles.HeadOfRnD)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Asking_again_with_a_new_end_date_replaces_the_pending_request()
+    {
+        var requester = await SeedAdminAsync("ra_d_requester@cadence.io");
+        var target = await SeedEngineerAsync("ra_d_target@cadence.io", Roles.Engineer);
+        var client = await AuthenticatedClientAsync(requester.Email);
+        await GiveAsync(client, target.Id, Roles.HeadOfRnD);
+        var endDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30);
+
+        (await client.PostAsJsonAsync($"/api/v1/users/{target.Id}/roles", new { role = Roles.HeadOfRnD, endDate }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await PendingAsync(client, target.Id)).Should().ContainSingle().Which.EndDate.Should().Be(endDate);
+    }
+
+    [Fact]
+    public async Task Reactivating_an_account_sends_its_sensitive_role_back_for_approval()
+    {
+        var actor = await SeedAdminAsync("ra_r_actor@cadence.io");
+        var approver = await SeedAdminAsync("ra_r_approver@cadence.io");
+        var target = await SeedAdminAsync("ra_r_target@cadence.io");
+        var actorClient = await AuthenticatedClientAsync(actor.Email);
+        var approverClient = await AuthenticatedClientAsync(approver.Email);
+        // The target's only role is sensitive, so reactivation is refused until it has another.
+        (await actorClient.PatchAsJsonAsync($"/api/v1/users/{target.Id}", new { isActive = false }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await actorClient.PatchAsJsonAsync($"/api/v1/users/{target.Id}", new { isActive = true }))
+            .IsSuccessStatusCode.Should().BeFalse();
+        await GiveAsync(actorClient, target.Id, Roles.Engineer);
+
+        var response = await actorClient.PatchAsJsonAsync($"/api/v1/users/{target.Id}", new { isActive = true });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var user = (await response.Content.ReadFromJsonAsync<ApiResponse<UserDto>>(JsonOpts))!.Data!;
+        user.IsActive.Should().BeTrue();
+        user.Role.Should().Be(Roles.Engineer);
+        user.RolesSentForApproval.Should().Equal(Roles.HeadOfPmo);
+        (await HoldsAsync(target.Id, Roles.HeadOfPmo)).Should().BeFalse();
+        (await PendingAsync(approverClient, target.Id)).Should().ContainSingle();
+    }
 }

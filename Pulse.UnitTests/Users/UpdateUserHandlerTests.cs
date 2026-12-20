@@ -1,3 +1,4 @@
+using Pulse.Application.Notifications;
 using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Users.Commands;
 using Pulse.Domain.Engineers;
@@ -14,7 +15,17 @@ public class UpdateUserHandlerTests
     private readonly Mock<ITeamRepository> _teams = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
 
-    private UpdateUserHandler CreateHandler() => new(_engineers.Object, _teams.Object, _audit.Object);
+    private UpdateUserHandler CreateHandler() => new(_engineers.Object, _teams.Object, _audit.Object,
+        new Mock<IRoleRepository>().Object, Assignments(), new Mock<IRoleAssignmentRequestRepository>().Object,
+        new Pulse.Application.RoleManagement.RoleAssignmentRequestNotifier(
+            _engineers.Object, new Mock<IRoleRepository>().Object, new Mock<INotificationDispatcher>().Object, new Mock<IAppSettings>().Object));
+
+    private static IRoleAssignmentSync Assignments()
+    {
+        var sync = new Mock<IRoleAssignmentSync>();
+        sync.Setup(s => s.ListActiveAsync(It.IsAny<Guid>(), default)).ReturnsAsync(Array.Empty<RoleAssignmentDetail>());
+        return sync.Object;
+    }
 
     private Engineer SeedEngineer(string role = Roles.Engineer)
     {
