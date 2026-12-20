@@ -102,6 +102,16 @@ public class GiveRoleHandler : IRequestHandler<GiveRoleCommand, ServiceResult<Us
                 pending = null;
             }
 
+            if (pending is not null && pending.EndDate != cmd.EndDate)
+            {
+                // Asked again with a different end date: the newest ask is the one to be approved.
+                pending.Supersede();
+                await _requests.SaveChangesAsync(ct);
+                await _audit.LogAsync("USER_ROLE_REQUEST_REPLACED", cmd.ActorId, cmd.IpAddress,
+                    $"Replaced the pending request for role {cmd.Role} for user {engineer.Id} with a new end date (request '{pending.Id}')", ct);
+                pending = null;
+            }
+
             if (pending is null)
             {
                 var request = RoleAssignmentRequest.Create(engineer.Id, cmd.Role, cmd.EndDate, cmd.ActorId);
