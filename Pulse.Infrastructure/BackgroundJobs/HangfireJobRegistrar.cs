@@ -88,6 +88,12 @@ public static class HangfireJobRegistrar
             r => r.RunForAllOrganizationsAsync(CancellationToken.None),
             "0 2 * * *");
 
+        // 02:05 daily — closes permission grant requests nobody decided within 7 days
+        manager.AddOrUpdate<OrganizationJobRunner<PermissionGrantRequestExpiryJob>>(
+            "permission-grant-request-expiry",
+            r => r.RunForAllOrganizationsAsync(CancellationToken.None),
+            "5 2 * * *");
+
         // 09:00 daily — directives due in 3 days or today, and newly overdue ones
         manager.AddOrUpdate<OrganizationJobRunner<DirectiveReminderJob>>(
             "directive-reminder",

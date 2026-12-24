@@ -95,6 +95,7 @@ public static class CapabilityRegistry
     /// <summary>Who sees the Approvals screen: mirrors the roles.manage seed. It only drives the frontend's
     /// nav and route; RoleAssignmentRequestsController enforces the real permission.</summary>
     public const string ApprovalsAccess       = "approvals-access";
+    public const string RolesManageAccess     = "roles-manage-access";
     public const string PersonalTaskCreator   = "personal-task-creator";
 
     public static readonly IReadOnlyDictionary<string, Capability> All = new Dictionary<string, Capability>
@@ -191,9 +192,16 @@ public static class CapabilityRegistry
             new HashSet<string> { Roles.HeadOfPmo, Roles.HeadOfRnD },
             "Approvals access required."),
 
+        // Whoever holds roles.view: the user-management heads, plus the Head of R&D, who holds roles.manage
+        // and so must also be able to see the roles they manage.
         [RolesAccess] = new(
-            new HashSet<string>(Roles.UserManagementGlobalRoles),
+            new HashSet<string>(Roles.UserManagementGlobalRoles) { Roles.HeadOfRnD },
             "Roles access required."),
+
+        // Whoever holds roles.manage: create and edit roles, and decide sensitive permission requests.
+        [RolesManageAccess] = new(
+            new HashSet<string> { Roles.HeadOfPmo, Roles.HeadOfRnD },
+            "Roles management access required."),
 
         [DirectivesAccess] = new(
             new HashSet<string> { Roles.Leadership, Roles.OperatingExecutive },
