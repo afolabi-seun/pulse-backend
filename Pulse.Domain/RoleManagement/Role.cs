@@ -55,8 +55,13 @@ public class Role : Entity
     /// never holds the same permission at two scopes at once).</summary>
     public void Grant(string permissionKey, Scope scope)
     {
-        _permissions.RemoveAll(p => p.PermissionKey == permissionKey);
-        _permissions.Add(RolePermissionGrant.Create(Id, permissionKey, scope));
+        // Changing an existing grant's scope in place: removing it and adding a new row would make the
+        // database insert the new one before deleting the old, breaking the one-row-per-permission index.
+        var existing = _permissions.FirstOrDefault(p => p.PermissionKey == permissionKey);
+        if (existing is not null)
+            existing.ChangeScope(scope);
+        else
+            _permissions.Add(RolePermissionGrant.Create(Id, permissionKey, scope));
     }
 
     public void Revoke(string permissionKey) => _permissions.RemoveAll(p => p.PermissionKey == permissionKey);

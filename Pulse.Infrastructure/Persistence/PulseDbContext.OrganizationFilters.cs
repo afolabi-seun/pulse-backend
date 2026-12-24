@@ -173,5 +173,6 @@ public partial class PulseDbContext
             || (s.ScopeType == AlertScopeType.Team && Teams.Any(t => t.Id == s.ScopeId))
             || (s.ScopeType == AlertScopeType.Project && Projects.Any(p => p.Id == s.ScopeId)));
         b.Entity<RolePermissionGrant>().HasQueryFilter(g => CurrentOrganizationId == null || Roles.Any(r => r.Id == g.RoleId));
+        b.Entity<PermissionGrantRequest>().HasQueryFilter(g => CurrentOrganizationId == null || Roles.Any(r => r.Id == g.RoleId));
     }
 }

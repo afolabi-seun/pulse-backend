@@ -1,3 +1,4 @@
+using Pulse.Application.Common.Interfaces;
 using Pulse.Application.Auth;
 using Pulse.Domain.RoleManagement;
 
@@ -19,10 +20,16 @@ public record RoleDto(
     bool IsActive,
     bool IsStarterRole,
     IReadOnlyList<RolePermissionDto> Permissions,
-    int HolderCount)
+    int HolderCount,
+    // Permissions a reset or save has put up for a second person's approval instead of applying.
+    IReadOnlyList<string>? PermissionsAwaitingApproval = null)
 {
     public static RoleDto From(Role role, int holderCount) => new(
         role.Id, role.Name, role.Description, role.IsActive, role.IsStarterRole,
         role.Permissions.Select(RolePermissionDto.From).OrderBy(p => p.Area).ThenBy(p => p.PermissionKey).ToList(),
         holderCount);
+
+    /// <summary>The role as it is now, with its current holder count.</summary>
+    public static async Task<RoleDto> ForAsync(Role role, IEngineerRepository engineers, CancellationToken ct) =>
+        From(role, (await engineers.ListByRoleAsync(role.Name, ct)).Count);
 }

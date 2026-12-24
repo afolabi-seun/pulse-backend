@@ -18,8 +18,10 @@ public class RoleRepository : IRoleRepository
     public async Task<IReadOnlyList<Role>> ListAllAsync(CancellationToken ct = default) =>
         await _db.Roles.Include(r => r.Permissions).ToListAsync(ct);
 
+    /// <summary>With its permission grants: the role editor changes them, and granting onto a role whose grants
+    /// were not loaded would insert a duplicate row.</summary>
     public Task<Role?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
-        _db.Roles.FirstOrDefaultAsync(r => r.Id == id, ct);
+        _db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Id == id, ct);
 
     public Task<Role?> GetByNameAsync(string name, CancellationToken ct = default) =>
         _db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Name == name, ct);

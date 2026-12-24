@@ -91,6 +91,14 @@ public static class NotificationKind
     public const string RoleAssignmentRejected = "role_assignment_rejected";
     /// <summary>Sent to the requester when their role request lapses undecided.</summary>
     public const string RoleAssignmentExpired = "role_assignment_expired";
+    /// <summary>Sent to the other approvers when a sensitive permission is asked for on a role.</summary>
+    public const string PermissionGrantRequested = "permission_grant_requested";
+    /// <summary>Sent to the requester once their permission request is approved.</summary>
+    public const string PermissionGrantApproved = "permission_grant_approved";
+    /// <summary>Sent to the requester once their permission request is rejected.</summary>
+    public const string PermissionGrantRejected = "permission_grant_rejected";
+    /// <summary>Sent to the requester when their permission request lapses undecided.</summary>
+    public const string PermissionGrantExpired = "permission_grant_expired";
     /// <summary>Sent to a directive's assignee (a peer) or the target department's head when it's
     /// first assigned, or reassigned to a new one. NT-01. See CreateDirectiveCommand,
     /// AssignDirectiveToDepartmentsCommand and ReassignDirectiveCommand's siblings.</summary>
