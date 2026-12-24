@@ -15,4 +15,6 @@ public class RolePermissionGrant
 
     public static RolePermissionGrant Create(Guid roleId, string permissionKey, Scope scope) =>
         new() { RoleId = roleId, PermissionKey = permissionKey, Scope = scope };
+
+    public void ChangeScope(Scope scope) => Scope = scope;
 }

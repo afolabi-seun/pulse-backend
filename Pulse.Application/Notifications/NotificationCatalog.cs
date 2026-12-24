@@ -91,6 +91,10 @@ public static class NotificationCatalog
         new(NotificationKind.RoleAssignmentApproved, "Security", "Role request approved", "A role you asked to give was approved"),
         new(NotificationKind.RoleAssignmentRejected, "Security", "Role request rejected", "A role you asked to give was rejected"),
         new(NotificationKind.RoleAssignmentExpired, "Security", "Role request expired", "A role you asked to give was not decided in time"),
+        new(NotificationKind.PermissionGrantRequested, "Security", "Permission to approve", "Someone asked to give a role a sensitive permission and it needs your approval"),
+        new(NotificationKind.PermissionGrantApproved, "Security", "Permission request approved", "A permission you asked to give a role was approved"),
+        new(NotificationKind.PermissionGrantRejected, "Security", "Permission request rejected", "A permission you asked to give a role was rejected"),
+        new(NotificationKind.PermissionGrantExpired, "Security", "Permission request expired", "A permission you asked to give a role was not decided in time"),
         new(NotificationKind.PasswordReset, "Security", "Password reset", "A link to reset your password", Mandatory: true),
         new(NotificationKind.AccountLocked, "Security", "Account locked", "Your account was locked after failed sign-ins", Mandatory: true),
     ];
