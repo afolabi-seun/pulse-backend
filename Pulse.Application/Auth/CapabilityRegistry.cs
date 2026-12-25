@@ -189,7 +189,7 @@ public static class CapabilityRegistry
         // Executive — read-only, org-wide. See the ExecutiveRead doc comment above: this must
         // never be added alongside a capability that also gates a write endpoint.
         [ApprovalsAccess] = new(
-            new HashSet<string> { Roles.HeadOfPmo, Roles.HeadOfRnD },
+            new HashSet<string> { Roles.HeadOfPmo, Roles.HeadOfRnD, Roles.HeadOfProduct },
             "Approvals access required."),
 
         // Whoever holds roles.view: the user-management heads, plus the Head of R&D, who holds roles.manage
@@ -200,7 +200,7 @@ public static class CapabilityRegistry
 
         // Whoever holds roles.manage: create and edit roles, and decide sensitive permission requests.
         [RolesManageAccess] = new(
-            new HashSet<string> { Roles.HeadOfPmo, Roles.HeadOfRnD },
+            new HashSet<string> { Roles.HeadOfPmo, Roles.HeadOfRnD, Roles.HeadOfProduct },
             "Roles management access required."),
 
         [DirectivesAccess] = new(
